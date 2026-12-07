@@ -1,0 +1,43 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  # Hooks Python declarados en local y llamados con `python -m`: equivalentes a los upstream
+  # (kynan/nbstripout 0.7.1, pre-commit/pre-commit-hooks v4.6.0), pero sin los lanzadores
+  # .exe que genera pip, que Windows Smart App Control bloquea. Portables a Linux/macOS/CI.
+  - repo: local
+    hooks:
+      - id: nbstripout
+        name: nbstripout
+        language: python
+        additional_dependencies: [nbstripout==0.7.1]
+        entry: python -m nbstripout
+        types: [jupyter]
+      - id: check-added-large-files
+        name: check for added large files
+        language: python
+        additional_dependencies: [pre-commit-hooks==4.6.0]
+        entry: python -m pre_commit_hooks.check_added_large_files
+        args: [--maxkb=1000]
+      - id: end-of-file-fixer
+        name: fix end of files
+        language: python
+        additional_dependencies: [pre-commit-hooks==4.6.0]
+        entry: python -m pre_commit_hooks.end_of_file_fixer
+        types: [text]
+      - id: trailing-whitespace
+        name: trim trailing whitespace
+        language: python
+        additional_dependencies: [pre-commit-hooks==4.6.0]
+        entry: python -m pre_commit_hooks.trailing_whitespace_fixer
+        types: [text]
+      - id: check-yaml
+        name: check yaml
+        language: python
+        additional_dependencies: [pre-commit-hooks==4.6.0]
+        entry: python -m pre_commit_hooks.check_yaml
+        types: [yaml]

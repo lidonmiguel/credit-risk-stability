@@ -1,0 +1,19 @@
+name: scorecard
+type: scorecard
+woe:
+  max_bins: 10
+  min_bin_share: 0.05
+  monotonic: true
+logistic:
+  C: 0.1
+  penalty: l2
+  max_iter: 1000
+max_features: 25
+
+calibration:
+  method: none
+
+scoring:
+  base_score: 600
+  base_odds: 50
+  pdo: 20

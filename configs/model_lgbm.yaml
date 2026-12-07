@@ -1,0 +1,32 @@
+name: lgbm
+type: gbdt
+params:
+  objective: binary
+  learning_rate: 0.03
+  num_leaves: 64
+  max_depth: -1
+  min_child_samples: 200
+  feature_fraction: 0.6
+  bagging_fraction: 0.8
+  bagging_freq: 1
+  lambda_l1: 0.1
+  lambda_l2: 10.0
+  n_estimators: 3000
+  verbose: -1
+early_stopping_rounds: 200
+
+# Restricciones de monotonía: +1 = más valor → más riesgo; -1 = más valor → menos riesgo
+monotone_constraints:
+  max_dpd_last_12m: 1
+  num_rejected_prev_apps: 1
+  income_to_annuity: -1
+  years_employed: -1
+
+calibration:
+  method: isotonic     # isotonic | sigmoid
+
+scoring:
+  # Conversión PD → puntuación (convención de scorecards)
+  base_score: 600
+  base_odds: 50        # odds good:bad en base_score
+  pdo: 20              # puntos para duplicar las odds

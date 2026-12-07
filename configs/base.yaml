@@ -1,0 +1,51 @@
+project: credit-risk-stability
+seed: 42
+
+paths:
+  raw: data/raw/parquet_files
+  interim: data/interim
+  processed: data/processed
+  reports: reports
+
+data:
+  id_col: case_id
+  target_col: target
+  week_col: WEEK_NUM
+  date_col: date_decision
+  # Tablas depth=1/2 que se agregan a nivel case_id
+  depth_tables:
+    - applprev_1
+    - applprev_2
+    - credit_bureau_a_1
+    - credit_bureau_b_1
+    - credit_bureau_a_2
+    - person_1
+    - person_2
+    - tax_registry_a_1
+    - tax_registry_b_1
+    - tax_registry_c_1
+    - debitcard_1
+    - deposit_1
+    - other_1
+
+split:
+  # Validación temporal: entrenar en semanas antiguas, validar en las siguientes
+  n_folds: 5
+  valid_weeks: 10
+  gap_weeks: 2          # embargo entre train y valid para evitar fuga
+  holdout_weeks: 15     # últimas semanas reservadas como test "fuera de tiempo"
+
+features:
+  max_missing_rate: 0.95
+  min_iv: 0.02
+  drop_high_psi: 0.25   # descarta variables inestables entre periodos
+
+monitoring:
+  psi_bins: 10
+  psi_warning: 0.10
+  psi_alert: 0.25
+
+tracking:
+  mlflow_uri: mlruns
+  experiment: credit-risk-stability
+  registered_model: credit-risk-pd
