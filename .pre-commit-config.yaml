@@ -1,20 +1,20 @@
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.6.9
+    rev: v0.17.6  # = ruff en [project.optional-dependencies].dev
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: [--fix]
       - id: ruff-format
 
   # Hooks Python declarados en local y llamados con `python -m`: equivalentes a los upstream
-  # (kynan/nbstripout 0.7.1, pre-commit/pre-commit-hooks v4.6.0), pero sin los lanzadores
+  # (kynan/nbstripout 0.9.2, pre-commit/pre-commit-hooks v4.6.0), pero sin los lanzadores
   # .exe que genera pip, que Windows Smart App Control bloquea. Portables a Linux/macOS/CI.
   - repo: local
     hooks:
       - id: nbstripout
         name: nbstripout
         language: python
-        additional_dependencies: [nbstripout==0.7.1]
+        additional_dependencies: [nbstripout==0.9.2]  # = dev
         entry: python -m nbstripout
         types: [jupyter]
       - id: check-added-large-files
