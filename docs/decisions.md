@@ -39,5 +39,11 @@ demuestra criterio, no solo código.
      a `date_decision` del EDA.
   3. **Tratamiento de fechas centinela** (`1900-01-01`, etc.): pasarlas a nulo antes de
      calcular antigüedades y ventanas.
+  4. **Columnas booleanas en tablas depth:** `aggregate_depth_table` solo agrega columnas
+     numéricas y de texto; hoy se pierden 7 booleanas (`applprev_1`: 2, `person_1`: 5).
+  5. **Casos sin registros en una tabla:** `<tabla>_n_records` debe valer 0 (no nulo) tras el
+     *left join*.
+  - Evidencia y propuesta de clasificación de fechas (`event` / `contractual` / `extraction`):
+    `notebooks/01_eda.ipynb`, sección (c).
 - **Ya resuelto (no forma parte de este ADR):** `num_group1`/`num_group2` excluidas como
   features (commit `fdae19d`).
