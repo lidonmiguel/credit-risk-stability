@@ -4,6 +4,10 @@ data/interim/*
 data/processed/*
 !data/**/.gitkeep
 
+# Credenciales (viven en ~/.kaggle, nunca en el repo)
+kaggle.json
+access_token*
+
 # Artefactos
 mlruns/
 mlartifacts/

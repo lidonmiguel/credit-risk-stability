@@ -2,16 +2,13 @@
 
 MODEL ?= lgbm
 CONFIG ?= configs/base.yaml
-COMPETITION = home-credit-credit-risk-model-stability
 
 install:
 	pip install -e ".[dev,gbdt,serving,tracking,explain,viz]"
 	pre-commit install
 
 data:
-	mkdir -p data/raw
-	kaggle competitions download -c $(COMPETITION) -p data/raw
-	unzip -o data/raw/$(COMPETITION).zip -d data/raw
+	credit-risk download
 
 features:
 	credit-risk features --config $(CONFIG)
