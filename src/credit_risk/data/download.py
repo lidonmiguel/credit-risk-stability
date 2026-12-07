@@ -31,7 +31,8 @@ No se encuentran credenciales de Kaggle.
        Windows:      %USERPROFILE%\\.kaggle\\kaggle.json
        Linux/macOS:  ~/.kaggle/kaggle.json   (y después: chmod 600 ~/.kaggle/kaggle.json)
      o define KAGGLE_CONFIG_DIR apuntando a la carpeta que lo contiene.
-  Alternativas: variables KAGGLE_USERNAME + KAGGLE_KEY, o KAGGLE_API_TOKEN.
+  Alternativas: variables KAGGLE_USERNAME + KAGGLE_KEY, KAGGLE_API_TOKEN,
+  ~/.kaggle/access_token, o `kaggle auth login` (OAuth, crea ~/.kaggle/credentials.json).
 """
 
 
@@ -79,7 +80,8 @@ def find_credentials() -> str | None:
     cfg = kaggle_config_dir() / "kaggle.json"
     if cfg.is_file():
         return str(cfg)
-    for name in ("access_token", "access_token.txt"):
+    # access_token(.txt): token de API; credentials.json: OAuth de `kaggle auth login`
+    for name in ("access_token", "access_token.txt", "credentials.json"):
         token = Path.home() / ".kaggle" / name
         if token.is_file():
             return str(token)
@@ -207,13 +209,51 @@ def download(
     zip_path = dest / f"{competition}.zip"
     if not zip_path.is_file():
         raise DownloadError(f"No se encontró el zip descargado en {zip_path}")
+    _extract_and_mark(zip_path, dest, competition, include_csv, source="kaggle-api")
+    if not keep_zip:
+        zip_path.unlink()
+    return dest
+
+
+def from_zip(
+    zip_path: str | Path,
+    dest: str | Path = "data/raw",
+    competition: str = COMPETITION,
+    force: bool = False,
+    include_csv: bool = False,
+) -> Path:
+    """Extrae un zip descargado a mano desde la web (no lo borra). Idempotente."""
+    zip_path, dest = Path(zip_path), Path(dest)
+    if (dest / MARKER).exists() and not force:
+        print(f"Datos ya presentes en {dest} (marcador {MARKER}). Usa --force para repetir.")
+        return dest
+    if not zipfile.is_zipfile(zip_path):
+        raise DownloadError(f"{zip_path} no existe o no es un zip válido")
+    with zipfile.ZipFile(zip_path) as zf:
+        needed = sum(
+            i.file_size
+            for i in zf.infolist()
+            if include_csv or not i.filename.startswith(CSV_PREFIX)
+        )
+    free = shutil.disk_usage(_existing_parent(dest)).free
+    if free < needed:
+        raise DownloadError(f"Espacio insuficiente: {human_bytes(needed)} > {human_bytes(free)}")
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / MARKER).unlink(missing_ok=True)
+    _extract_and_mark(zip_path, dest, competition, include_csv, source=f"zip:{zip_path.name}")
+    return dest
+
+
+def _extract_and_mark(
+    zip_path: Path, dest: Path, competition: str, include_csv: bool, source: str
+) -> int:
     print(f"Extrayendo {zip_path.name} en {dest} ...")
     n = extract(zip_path, dest, include_csv=include_csv)
-
-    marker.write_text(
+    (dest / MARKER).write_text(
         json.dumps(
             {
                 "competition": competition,
+                "source": source,
                 "files_extracted": n,
                 "include_csv": include_csv,
                 "completed_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -222,7 +262,5 @@ def download(
         ),
         encoding="utf-8",
     )
-    if not keep_zip:
-        zip_path.unlink()
     print(f"OK: {n} ficheros extraídos en {dest}")
-    return dest
+    return n

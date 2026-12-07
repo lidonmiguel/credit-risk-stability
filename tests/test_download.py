@@ -79,8 +79,27 @@ def test_credentials_found_in_config_dir(no_credentials, tmp_path):
     assert dl.find_credentials().endswith("kaggle.json")
 
 
+def test_oauth_credentials_are_recognised(no_credentials, tmp_path):
+    (tmp_path / ".kaggle").mkdir()
+    (tmp_path / ".kaggle" / "credentials.json").write_text("{}")
+    assert dl.find_credentials().endswith("credentials.json")
+
+
 def test_403_points_to_competition_rules():
     exc = Exception("Forbidden")
     exc.response = SimpleNamespace(status_code=403)
     err = dl.explain_http_error(exc)
     assert "reglas" in str(err) and dl.RULES_URL in str(err)
+
+
+def test_from_zip_extracts_without_deleting_source(tmp_path):
+    z = tmp_path / "manual.zip"
+    _make_zip(z)
+    out = tmp_path / "raw"
+    dl.from_zip(z, out)
+    assert z.is_file()  # el zip del usuario no se borra
+    assert (out / dl.MARKER).is_file()
+    assert not (out / "csv_files").exists()
+    (out / "feature_definitions.csv").unlink()
+    dl.from_zip(z, out)  # idempotente: no re-extrae
+    assert not (out / "feature_definitions.csv").exists()

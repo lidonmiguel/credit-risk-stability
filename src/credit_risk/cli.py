@@ -8,10 +8,12 @@ from pathlib import Path
 
 
 def cmd_download(args: argparse.Namespace) -> None:
-    from credit_risk.data.download import DownloadError, check, download
+    from credit_risk.data.download import DownloadError, check, download, from_zip
 
     try:
-        if args.check:
+        if args.from_zip:
+            from_zip(args.from_zip, args.dest, force=args.force, include_csv=args.include_csv)
+        elif args.check:
             check(args.dest)
         else:
             download(
@@ -80,6 +82,9 @@ def main() -> None:
             p.add_argument("--check", action="store_true", help="solo tamaño y espacio libre")
             p.add_argument("--include-csv", action="store_true", help="extrae también csv_files/")
             p.add_argument("--keep-zip", action="store_true", help="no borra el zip al terminar")
+            p.add_argument(
+                "--from-zip", metavar="ZIP", help="extrae un zip ya descargado de la web"
+            )
         p.set_defaults(func=fn)
     args = parser.parse_args()
     args.func(args)
