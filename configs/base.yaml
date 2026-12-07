@@ -12,6 +12,10 @@ data:
   target_col: target
   week_col: WEEK_NUM
   date_col: date_decision
+  # Tablas depth=0 (una fila por case_id): se unen 1:1 con has_<tabla> de presencia
+  static_tables:
+    - static_0
+    - static_cb_0
   # Tablas depth=1/2 que se agregan a nivel case_id
   depth_tables:
     - applprev_1
@@ -19,6 +23,7 @@ data:
     - credit_bureau_a_1
     - credit_bureau_b_1
     - credit_bureau_a_2
+    - credit_bureau_b_2
     - person_1
     - person_2
     - tax_registry_a_1

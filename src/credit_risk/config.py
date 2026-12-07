@@ -21,7 +21,8 @@ class DataCfg(BaseModel):
     target_col: str = "target"
     week_col: str = "WEEK_NUM"
     date_col: str = "date_decision"
-    depth_tables: list[str] = []
+    static_tables: list[str] = []  # depth 0: una fila por caso, se unen 1:1
+    depth_tables: list[str] = []  # depth 1/2: se agregan a nivel case_id
 
 
 class SplitCfg(BaseModel):

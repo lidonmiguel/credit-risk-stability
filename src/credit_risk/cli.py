@@ -33,13 +33,14 @@ def cmd_features(args: argparse.Namespace) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for split in ("train", "test"):
         base = scan_base(cfg.paths.raw, split)
+        static = {t: scan_table(cfg.paths.raw, split, t) for t in cfg.data.static_tables}
         tables = {}
         for t in cfg.data.depth_tables:
             try:
                 tables[t] = scan_table(cfg.paths.raw, split, t)
             except FileNotFoundError:
                 print(f"[aviso] tabla {t} no encontrada en {split}, se omite")
-        build_case_table(base, tables, cfg.data.id_col).sink_parquet(
+        build_case_table(base, tables, cfg.data.id_col, static_tables=static).sink_parquet(
             out_dir / f"{split}_features.parquet"
         )
         print(f"{split}: features guardadas en {out_dir}")
