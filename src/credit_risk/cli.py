@@ -1,4 +1,4 @@
-"""Punto de entrada: ``credit-risk {download,features,train,evaluate,drift}``."""
+"""Punto de entrada: ``credit-risk {download,schema,features,train,evaluate,drift}``."""
 
 from __future__ import annotations
 
@@ -23,21 +23,46 @@ def cmd_download(args: argparse.Namespace) -> None:
         sys.exit(f"[error] {exc}")
 
 
+def _all_tables(cfg) -> list[str]:
+    return ["base", *cfg.data.static_tables, *cfg.data.depth_tables]
+
+
+def _schema(cfg, rebuild: bool = False):
+    """Contrato de esquema: se lee de ``paths.schema_path`` o se infiere de train y se guarda."""
+    from credit_risk.data.load import build_schema, load_schema, save_schema
+
+    path = Path(cfg.paths.schema_path)
+    if path.is_file() and not rebuild:
+        return load_schema(path)
+    schema = build_schema(cfg.paths.raw, _all_tables(cfg))
+    save_schema(schema, path)
+    n_cols = sum(len(c) for c in schema.values())
+    print(f"Esquema inferido de train: {len(schema)} tablas, {n_cols} columnas → {path}")
+    return schema
+
+
+def cmd_schema(args: argparse.Namespace) -> None:
+    from credit_risk.config import load_config
+
+    _schema(load_config(args.config), rebuild=True)
+
+
 def cmd_features(args: argparse.Namespace) -> None:
     from credit_risk.config import load_config
     from credit_risk.data.aggregate import build_case_table
     from credit_risk.data.load import scan_base, scan_table
 
     cfg = load_config(args.config)
+    schema = _schema(cfg)
     out_dir = Path(cfg.paths.processed)
     out_dir.mkdir(parents=True, exist_ok=True)
     for split in ("train", "test"):
-        base = scan_base(cfg.paths.raw, split)
-        static = {t: scan_table(cfg.paths.raw, split, t) for t in cfg.data.static_tables}
+        base = scan_base(cfg.paths.raw, split, schema["base"])
+        static = {t: scan_table(cfg.paths.raw, split, t, schema[t]) for t in cfg.data.static_tables}
         tables = {}
         for t in cfg.data.depth_tables:
             try:
-                tables[t] = scan_table(cfg.paths.raw, split, t)
+                tables[t] = scan_table(cfg.paths.raw, split, t, schema[t])
             except FileNotFoundError:
                 print(f"[aviso] tabla {t} no encontrada en {split}, se omite")
         build_case_table(base, tables, cfg.data.id_col, static_tables=static).sink_parquet(
@@ -68,6 +93,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     for name, fn in {
         "download": cmd_download,
+        "schema": cmd_schema,
         "features": cmd_features,
         "train": cmd_train,
         "evaluate": cmd_evaluate,

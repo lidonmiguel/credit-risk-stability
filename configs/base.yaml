@@ -6,6 +6,7 @@ paths:
   interim: data/interim
   processed: data/processed
   reports: reports
+  schema_path: artifacts/schema.json  # contrato de columnas/tipos inferido de train
 
 data:
   id_col: case_id

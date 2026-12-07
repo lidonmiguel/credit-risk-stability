@@ -14,6 +14,7 @@ class Paths(BaseModel):
     interim: Path
     processed: Path
     reports: Path
+    schema_path: Path = Path("artifacts/schema.json")  # contrato de entrada (versionado)
 
 
 class DataCfg(BaseModel):
