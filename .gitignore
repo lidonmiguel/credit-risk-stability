@@ -11,7 +11,7 @@ access_token*
 # Artefactos
 mlruns/
 mlartifacts/
-models/
+/models/
 *.pkl
 *.joblib
 *.parquet
