@@ -263,14 +263,25 @@ demuestra criterio, no solo código.
      Por caso se calculan el max/media sobre contratos y el nº de contratos con incidencia.
   2. **Código de relleno `a55475b1` → nulo** (`data.missing_codes`): aparece aunque el registro
      no exista, así que no es una categoría.
-  3. **Recuentos nulos, no 0, si el caso no tiene registros en la fuente.** En los datos no se
-     distingue "sin historial" de "la fuente aún no se extraía".
-     - **Evidencia:** `credit_bureau_a_2_closed_n_records` es 0 en todos los casos antes de la
-       semana 21 y > 0 en el 90 % después. Con 0, ese recuento era un reloj que R4 no veía
-       (no hay nulos) y el PSI tampoco (los deciles de una referencia casi toda a 0 colapsan
-       en un solo tramo).
-     - Con nulo, la cobertura lo detecta, y los modelos conservan la información en el tramo
-       NaN de la WoE y en los nulos nativos de LightGBM.
+  3. **Recuentos (nº de registros, de contratos, de contratos con incidencia):**
+     - **nulo** si el `case_id` no aparece en la tabla **física** de origen;
+     - **0** si aparece pero el subconjunto queda vacío (otro tipo de registro, o filas
+       descartadas por `strict`): la fuente se consultó y no hay registros de ese tipo.
+
+     El resto de agregados (medias, máximos…) son siempre nulos sin registros.
+     - Primera versión (todo a 0): `credit_bureau_a_2_closed_n_records` era 0 en todos los casos
+       antes de la semana 21 y un reloj invisible para R4 (no hay nulos).
+     - **Consecuencia de la regla, medida:** antes de la semana 21 los casos con meses activos
+       siguen teniendo recuento cerrado 0. Entre los casos con valor,
+       `..._closed_pmts_dpd_303P_n_groups_pos` es 0 en el 96 % de la referencia y en el 32 % al
+       final. R4 no lo ve (no son nulos) y el PSI de valores da 0,0: los deciles de una
+       referencia que es una masa puntual colapsan en un solo tramo, que también recoge los
+       positivos. Pasa lo mismo con `applprev_1_postype_4733339M_nunique` (1 en el 100 % → 30 %).
+     - Ambos se descartan con `features.selection.overrides`, con el motivo documentado.
+     - **Propuesta pendiente de aprobación:** dar un tramo propio a la masa puntual en el PSI
+       (`searchsorted(side="left")`). Con ella, su PSI de valores pasa de 0,0 a 2,16 y 4,76, y
+       R2 los descartaría sin intervención manual. Exige regenerar también la tabla de las
+       estáticas.
   4. **Pipeline por lotes de `case_id`** (`features.case_batches` = 8): la política anti-fuga y
      los agregados de un caso solo dependen de sus filas. Cada lote se procesa por separado y el
      dataset se escribe en partes: `data/processed/{split}_features_{modo}/part-*.parquet`, con
@@ -288,29 +299,64 @@ demuestra criterio, no solo código.
      retira el backend de ficheros `./mlruns`. Cada run registra parámetros, métricas, Gini
      semanal del OOT, la lista de features y su sha256. El resumen versionado se guarda en
      `reports/metrics/<modelo>_<modo>.json`.
+- **R1 en agregadas:** `calendar_trend` solo se calculaba para nombres que terminaban en
+  `_days`/`_months`, así que los agregados (`*_days_mean`, `*_days_sum`…) nunca se evaluaban.
+  `is_relative_time` reconoce el sufijo en cualquier posición. Con ello, R1 descarta 12 relojes
+  agregados más: las fechas de apertura y de vencimiento de `debitcard_1` y `deposit_1`.
+- **Protocolo del modelo final (decisión):**
+  - **Modelo final:** entrenado en las semanas 10–66, con embargo de 2 semanas (67–68).
+  - **Calibrador (Platt):** ajustado en 69–76 con los scores de **ese** modelo, en semanas
+    que no ha visto.
+  - **OOT:** puntuado con ambos; la métrica oficial, sobre el score bruto.
+  - **Folds temporales:** quedan para los hiperparámetros y la varianza (AUC OOF y su
+    desviación entre folds). Ya no puntúan el OOT.
+  - **Por qué:** la versión anterior promediaba las PD de los 5 folds pero calibraba con el
+    OOF de uno solo, así que el calibrador no veía el score que corregía.
+  - **Envío a Kaggle:** el reentreno con más semanas es solo para eso y se documentará aparte.
+- **Scorecard publicable** (`configs/model_scorecard.yaml`): no puede tener signos
+  contraintuitivos.
+  1. **WoE monótona:** tramos por cuantiles, fusión de los tramos con menos del 5 % y PAV
+     sobre la tasa de impago, en la dirección de la tendencia. El nulo es un tramo propio,
+     fuera de la monotonía.
+  2. **Correlación entre WoE:** |ρ| > 0,7 descarta la de menor IV (69 descartadas).
+  3. **VIF < 5:** tras el filtro de correlación no hizo falta quitar ninguna.
+  4. **Stepwise forward por IV:** entra si LR ≥ 3,84 y **todos** los coeficientes del modelo
+     resultante son negativos (WoE = ln(%buenos/%malos)). 18 rechazadas por invertir un signo
+     (12 por invertir el de `maxdpdlast…`), 1 por no mejorar la verosimilitud y 17 por el tope
+     de 25. El ajuste final verifica los signos y falla si alguno es ≥ 0.
+- **Coste de la scorecard publicable** (mismo OOT, misma lista de 186 variables):
+
+  | Versión | Estab. OOT | Gini medio OOT | AUC OOT | Estab. OOF | Coef. con signo invertido |
+  |---|---|---|---|---|---|
+  | Anterior (media de folds; top-25 por IV) | 0,507 | 0,530 | 0,772 | 0,458 | 6/25 |
+  | Sin restricciones, protocolo nuevo | 0,496 | 0,519 | 0,766 | 0,458 | 5/25 |
+  | **Publicable** | **0,568** | **0,586** | **0,798** | **0,508** | **0/25** |
+
+  - **Las restricciones no cuestan, ganan:** +0,072 de estabilidad en el OOT. Las 25 de mayor
+    IV eran casi todas variantes de DPD muy correlacionadas, con poca información nueva entre
+    ellas. Los filtros obligan a combinar familias distintas: edad, antigüedad laboral,
+    prolongaciones, saldo residual, historial de solicitudes.
+  - **El protocolo nuevo cuesta −0,011:** un único modelo entrenado hasta la semana 66, frente
+    a la media de 5 modelos.
+- **Calibración en el OOT:** el ECE baja de 0,0092 a 0,0044, pero el O/E queda en 0,84: el impago
+  sigue bajando después de la ventana de calibración (O/E 1,00 en 69–76). Hay que monitorizarlo
+  y recalibrar periódicamente (semana 5).
 - **Resultados (strict):**
-  - **Agregadas:** 919 variables, con 368 drop, 307 review y 244 keep.
-  - **Historial de contratos cerrados (`a_2_closed`):** cobertura del 4 % en la referencia y del
-    90 % al final; aparece en la semana 21. Tiene Gini 0,39, pero la retención del efecto de
-    disponibilidad dentro de la semana es −2,4: el efecto marginal se invierte dentro de la
-    semana, así que el indicador sería un reloj.
-    - R4 lo descarta entero: la ventana desde la semana 21 deja 56 semanas, menos de 62.
-    - Lo mismo ocurre con `credit_bureau_b_1/b_2` (semana 16, 61 semanas) y con 65 agregadas
-      de `credit_bureau_a_1` que aparecen en la semana 21.
-  - **Listas:** 186 variables en la scorecard y 240 en el GBDT (antes, 72 y 84 solo con
-    estáticas). `train_from_week` = 10.
-  - **Scorecard baseline (OOT):**
-    - estabilidad 0,507, Gini medio 0,530, AUC 0,772;
-    - ECE de 0,0080 a 0,0028 y O/E de 0,73 a 1,07 tras la recalibración Platt en las semanas
-      69–76.
-- **Pendiente (semana 3):**
-  - **Signos de la scorecard:** 7 de los 25 coeficientes sobre WoE son positivos (signo
-    contraintuitivo por colinealidad). Hay que filtrar por signo o forzar WoE monótona
-    (`woe.monotonic` aún no se aplica).
-  - **Predicción del OOT:** hoy es la media de las PD de los folds, mientras que el calibrador
-    se ajusta sobre el OOF de un solo fold. La alternativa es reentrenar en todo el desarrollo.
-  - **Ventanas de las tablas depth 1.**
-  - **El protocolo de ablación de ADR-005.**
-- **Tests:** `tests/test_aggregate.py` (dos niveles, códigos de relleno, recuentos nulos) y
-  `tests/test_train.py` (scorecard de extremo a extremo con cambio de prior y MLflow, y
-  estabilidad por lotes igual a una sola pasada).
+  - **Agregadas:** 919 variables, con 371 drop, 306 review y 242 keep.
+  - **Listas:** 186 variables en la scorecard y 238 en el GBDT; `train_from_week` = 10.
+  - **Historial cerrado (`a_2_closed`):** cobertura del 4 % en la referencia y del 90 % al
+    final, apareciendo en la semana 21. R4 lo descarta (56 semanas < 62), salvo el recuento ya
+    comentado.
+- **Pendiente:**
+  - Aprobar el tramo propio para la masa puntual en el PSI (decisión 3).
+  - Ventanas de las tablas depth 1.
+  - Protocolo de ablación de ADR-005 (semana 3).
+  - **Fairness:** las dos variables con más peso son la edad (`person_1_birth_259D_days_mean`)
+    y la antigüedad laboral. Hay que revisarlas en el análisis de la semana 4.
+- **Tests:**
+  - `tests/test_aggregate.py`: dos niveles, códigos de relleno, recuentos nulos frente a 0.
+  - `tests/test_models.py`: WoE monótona, el problema de signo sin restricciones, la
+    scorecard publicable con todos los signos negativos y el VIF.
+  - `tests/test_train.py`: modelo final 10–66, calibrador sobre sus scores, MLflow y
+    estabilidad por lotes.
+  - `tests/test_build.py`: R1 en agregadas.

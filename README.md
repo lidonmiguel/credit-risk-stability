@@ -134,20 +134,39 @@ make serve                    # http://localhost:8000/docs
 
 ## 7. Resultados
 
-Modo `strict`, desarrollo desde la semana 10 (`train_from_week`), OOT = semanas 77–91. La
-métrica oficial (`gini_stability`) solo depende del orden de los scores. El ECE y el O/E
-(impagos observados / esperados) miden la PD **tras recalibrar** en las semanas 69–76 del
-desarrollo; entre paréntesis, antes de recalibrar.
+Modo `strict`, protocolo de ADR-007:
+- **Modelo final:** entrenado en las semanas 10–66; embargo en 67–68.
+- **Calibrador (Platt):** ajustado en las semanas 69–76 con los scores de ese mismo modelo.
+- **OOT:** semanas 77–91, puntuadas con el modelo final y el calibrador.
+- **Folds temporales:** las métricas OOF solo dan la varianza y sirven para los
+  hiperparámetros.
+- **Métricas:** la métrica oficial (`gini_stability`) solo depende del orden de los scores. El
+  ECE y el O/E (impagos observados / esperados) son **tras recalibrar**; entre paréntesis,
+  antes de recalibrar.
 
-| Modelo | Variables | AUC OOF | Estabilidad OOF | AUC OOT | Gini medio OOT | **Estabilidad OOT** | ECE OOT | O/E OOT | Private LB | Notas |
+| Modelo | Variables | AUC OOF (sd folds) | Estabilidad OOF | AUC OOT | Gini medio OOT | **Estabilidad OOT** | ECE OOT | O/E OOT | Private LB | Notas |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Scorecard WoE + logística | 186 → 25 por fold | 0,737 | 0,458 | 0,772 | 0,530 | **0,507** | 0,0028 (0,0080) | 1,07 (0,73) | — | Baseline interpretable; Platt en 69–76 |
+| Scorecard WoE + logística | 186 → 25 | 0,766 (0,013) | 0,508 | 0,798 | 0,586 | **0,568** | 0,0044 (0,0092) | 0,84 (0,70) | — | WoE monótona, \|ρ\| ≤ 0,7, VIF < 5, los 25 coeficientes con el signo esperado |
 | LightGBM monotónico | | | | | | | | | — | Champion candidato |
 | LightGBM + calibración | | | | | | | | | — | |
 | Ensemble | | | | | | | | | — | |
 
-Detalle por fold, Gini semanal del OOT y coeficientes: `reports/metrics/<modelo>_strict.json` y
-MLflow (`mlflow ui --backend-store-uri sqlite:///mlflow.db`).
+> **OOT > OOF no indica mejor generalización.** El periodo post-COVID es más fácil de
+> discriminar:
+> - El Gini medio de los folds baja de 0,55 a 0,50 en las ventanas pre-COVID (27–66) y sube a
+>   0,57 en la primera ventana post-COVID (67–76).
+> - Un modelo pre-COVID tiene Gini 0,34 dentro de su propia muestra y 0,39 en el OOT
+>   (`02_temporal_drift` §c).
+>
+> La comparación justa entre modelos es en el mismo OOT, no frente a su OOF.
+>
+> **Calibración:** en el OOT el impago sigue bajando respecto a 69–76. Tras recalibrar, la PD
+> aún sobreestima un 16 % (O/E 0,84, frente a 1,00 en la ventana de calibración). Hay que
+> monitorizarla y recalibrar periódicamente (semana 5).
+
+Detalle por fold, Gini semanal del OOT, coeficientes y traza de la selección:
+`reports/metrics/<modelo>_strict.json` y MLflow
+(`mlflow ui --backend-store-uri sqlite:///mlflow.db`).
 
 > Rellena esta tabla a medida que avances. Incluye siempre la **puntuación en el leaderboard privado**
 > (envío tardío) para dar una referencia objetiva.

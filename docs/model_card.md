@@ -70,6 +70,11 @@ tasa de aprobación, adverse impact ratio, bad-approved y good-rejected rates.
   y `credit_bureau_b_*` quedan fuera: aparecen a mitad del desarrollo (semanas 21 y 16) y no
   dejan 62 semanas de entrenamiento. Un caso sin registros en una fuente tiene todas sus
   agregadas nulas: no se distingue "sin historial" de "fuente no disponible".
+- **Calibración en el OOT:** el calibrador se ajusta en las semanas 69–76 (ADR-007). En el OOT el
+  impago sigue bajando, así que la PD recalibrada aún sobreestima un 16 % (O/E 0,84). Hay que
+  monitorizar el O/E y recalibrar periódicamente.
+- **Edad y antigüedad laboral** son las dos variables con más peso en la scorecard. Hay que
+  revisarlas en el análisis de equidad (§6).
 - **Prueba de fuga por desfase de extracción sin poder concluyente:** las sospechosas se conservan
   marcadas, pendientes de ablación.
 - **Fuentes que aparecen a mitad del periodo:** se entrena desde la semana 10, y las que aparecen
