@@ -43,10 +43,17 @@ demuestra criterio, no solo código.
 - **Decisión:**
   1. **Dos modos en la config (`leakage.mode`). El champion es `strict`.**
      - `strict` usa solo información conocida en `date_decision`. La ventana de +14 días cuenta como
-       fuga a efectos de producción: anula los eventos posteriores, descarta las filas de
-       `applprev_1` creadas después (y sus hijas de `applprev_2`) y, con las reglas `null_if_after`,
-       anula todos los campos de estado de una fila cuando su disparador (fecha o par año/mes) es
-       posterior. Los atributos contractuales se conservan.
+       fuga a efectos de producción. Anula las fechas de evento posteriores y aplica dos tipos de
+       regla:
+       - **`drop_rows_after` (la fila se descarta):** cuando contar la fila ya sería información
+         del futuro. Afecta a las solicitudes de `applprev_1` creadas después (y sus hijas de
+         `applprev_2`), a los meses de pago posteriores de `credit_bureau_a_2` (activos o cerrados,
+         para que no entren en los recuentos) y a las filas de Hacienda posteriores a su propia
+         fecha de evento (`tax_registry_b_1`: `deductiondate_4917603D`; `tax_registry_c_1`:
+         `processingdate_168D`).
+       - **`null_if_after` (se anula el estado):** en `credit_bureau_a_1`, todos los campos de
+         estado de la fila cuyo disparador (fecha o par año/mes) es posterior. Los atributos
+         contractuales se conservan.
      - `competition` conserva la ventana tal y como la entrega Kaggle.
      - Cada modo escribe su propio fichero (`{split}_features_{mode}.parquet`) y se puede elegir con
        `--leakage-mode`.
@@ -80,11 +87,21 @@ demuestra criterio, no solo código.
   - **Cambio de tasa base en el OOT:** 2,14 % frente a 3,26 % en desarrollo, tras el pico de la
     COVID. Calibrar sobre OOF sobreestimará la PD en el OOT, así que la calibración de la semana 4
     (ADR-004) deberá corregir el *prior shift* y reportar el ECE antes y después.
-  - **Fechas de respuesta de Hacienda (+14 fijo):** se tratan como sello de extracción. Si reflejan
-    cuándo están disponibles los datos de Hacienda, `strict` debería excluir esas tablas. Queda
-    pendiente de confirmar con el propietario de los datos.
-  - **`credit_bureau_a_2`:** `strict` anula el pago posterior, pero la fila se mantiene porque la
-    comparte con el contrato cerrado. Los recuentos deben contar pagos informados, no filas.
+  - **Hacienda:** la fecha de respuesta (+14 fijo) es un sello de extracción y no se usa como
+    feature. El contenido se filtra por su propia fecha de evento: `strict` descarta 80.672 filas de
+    `tax_registry_b_1` y 726.355 de `tax_registry_c_1` (79.247 casos se quedan sin datos de `c_1`).
+    **`tax_registry_a_1` no tiene fecha de evento:** su única fecha, `recorddate_4527225D`, es
+    siempre posterior a la decisión (el 97,6 % justo a +14). Se conserva bajo el supuesto de que
+    describe deducciones anteriores a la consulta.
+    → **Experimento abierto (semana 3), ablación:** `strict` con y sin `tax_registry_*`, con la
+    misma validación; se comparan el Gini medio, la pendiente y la `gini_stability`. Si la
+    ganancia viene de `a_1` y además se concentra en semanas concretas, se excluye. El supuesto
+    queda recogido en `docs/model_card.md` (Limitaciones).
+  - **Pérdida colateral en `credit_bureau_a_2`:** cada fila mezcla el pago *j* del contrato
+    activo *k* con el pago *j* del contrato cerrado *k*. Al descartar las 19,1 M de filas con algún
+    mes posterior (el 10,2 %) se pierden 6,07 M de meses de pago cerrados anteriores a la decisión
+    (el 3,8 % de los cerrados). Alternativa para la semana 2, si la pérdida importa: separar `a_2`
+    en dos tablas lógicas (activos y cerrados) y filtrar cada una por su propio mes.
   - **Pendiente para la semana 2:** agregación en dos niveles (pago → contrato → caso) y elección de
     la columna de ventana por tabla.
 - **Evidencia:** `notebooks/01_eda.ipynb` §c. **Tests:** `tests/test_leakage.py`.

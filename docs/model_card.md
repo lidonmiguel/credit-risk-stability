@@ -48,6 +48,15 @@ tasa de aprobación, adverse impact ratio, bad-approved y good-rejected rates.
 ## 8. Limitaciones y riesgos
 - Variables anonimizadas: interpretación de negocio limitada.
 - Datos de un único proveedor y periodo; posible sesgo de selección (solo solicitudes aceptadas → *reject inference* no abordada).
+- **Supuesto sobre Hacienda (ADR-005):** la fecha de respuesta del registro fiscal (siempre
+  `date_decision` + 14 días) se trata como sello de extracción, no como el momento en que los datos
+  están disponibles. `tax_registry_b_1` y `tax_registry_c_1` se filtran por su propia fecha de
+  evento, pero `tax_registry_a_1` no tiene ninguna y se usa entera. Si en producción los datos de
+  Hacienda llegan después de la decisión, el modelo usaría información no disponible. Mitigación:
+  ablación con y sin `tax_registry_*` (semana 3) y confirmación con el propietario de los datos.
+- **Política anti-fuga `strict`:** el modelo solo ve lo conocido en `date_decision`. El Gini
+  publicado en Kaggle (modo `competition`, con la ventana de extracción de +14 días) no es
+  comparable con el de este modelo.
 - …
 
 ## 9. Consideraciones regulatorias
