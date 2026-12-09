@@ -11,13 +11,33 @@ import pandas as pd
 from credit_risk.config import Config, load_yaml
 from credit_risk.data.split import holdout_split, temporal_folds
 from credit_risk.evaluation.metrics import expected_calibration_error, gini_stability, ks_statistic
-from credit_risk.features.build import select_model_features
+from credit_risk.features.build import (
+    feature_list_path,
+    load_feature_list,
+    resolve_model_features,
+    select_model_features,
+)
 from credit_risk.models.calibration import Calibrator
 
 
 def features_path(cfg: Config, split: str) -> Path:
     """Un fichero por modo anti-fuga: strict y competition nunca se mezclan."""
     return Path(cfg.paths.processed) / f"{split}_features_{cfg.leakage.mode}.parquet"
+
+
+def calibration_mask(weeks: pd.Series, cfg: Config) -> pd.Series:
+    """Filas de desarrollo donde se ajusta la calibración (D4): ``split.calibration_weeks``.
+
+    Sin ventana configurada, todo el desarrollo. Nunca incluye semanas del OOT: falla si la
+    ventana se solapa con él.
+    """
+    if cfg.split.calibration_weeks is None:
+        return pd.Series(True, index=weeks.index)
+    lo, hi = cfg.split.calibration_weeks
+    first_oot = int(weeks.max()) + 1 if len(weeks) else 0
+    if hi >= first_oot:
+        raise ValueError(f"calibration_weeks {lo}-{hi} invade el OOT (desde la semana {first_oot})")
+    return weeks.between(lo, hi)
 
 
 def _mlflow_run(cfg: Config, run_name: str):
@@ -35,10 +55,22 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
     mcfg = load_yaml(model_cfg_path)
     df = pd.read_parquet(features_path(cfg, "train"))
     d = cfg.data
-    feats = select_model_features(df, d, cfg.leakage)
+    candidates = select_model_features(df, d, cfg.leakage)  # R0: falla si hay tiempo absoluto
+    flist_path = feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, mcfg["type"])
+    if not flist_path.is_file():
+        raise FileNotFoundError(
+            f"Falta {flist_path}: genera la lista con `credit-risk select-features` (ADR-006)"
+        )
+    flist = load_feature_list(flist_path)
+    feats = resolve_model_features(candidates, flist)
+    print(f"{len(feats)} features de {flist_path} ({len(candidates)} columnas candidatas)")
 
     dev_idx, oot_idx = holdout_split(df[d.week_col], cfg.split.holdout_weeks)
     dev, oot = df.iloc[dev_idx], df.iloc[oot_idx]
+    # R4 (ADR-006): con fuentes que aparecen a mitad del periodo, se entrena desde su aparición
+    start = int(flist.get("train_from_week", 0))
+    dev = dev[dev[d.week_col] >= start]
+    print(f"desarrollo desde la semana {start}: {len(dev)} casos")
 
     mlflow, run = _mlflow_run(cfg, mcfg["name"])
     with run:
@@ -87,8 +119,8 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
 
         raw_oot = np.mean([_predict(m, oot[feats]) for m in models], axis=0)
 
-        # Calibración ajustada sobre OOF (nunca sobre OOT)
-        mask = oof.notna()
+        # Calibración sobre OOF de las semanas de calibración del desarrollo (nunca OOT)
+        mask = oof.notna() & calibration_mask(dev[d.week_col], cfg)
         cal = Calibrator(mcfg.get("calibration", {}).get("method", "none")).fit(
             oof[mask].to_numpy(), dev.loc[mask, d.target_col].to_numpy()
         )
