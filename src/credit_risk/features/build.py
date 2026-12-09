@@ -393,7 +393,7 @@ def file_sha256(path: str | Path) -> str:
 
 def select_stable_features(
     stability: pl.DataFrame,
-    dev: pl.DataFrame | None,
+    dev: pl.DataFrame | pl.LazyFrame | None,
     model_type: ModelType,
     sel: SelectionCfg,
     stab: StabilityCfg,
@@ -405,11 +405,18 @@ def select_stable_features(
     """R1–R5 sobre el informe de estabilidad y una muestra de desarrollo (para R5).
 
     ``dev``: tabla a nivel caso **solo con semanas de desarrollo**. Sin ``dev`` no se aplica R5.
+    Con un LazyFrame solo se leen las supervivientes de R1–R4, en una submuestra sistemática
+    de ``corr_sample`` filas (la tabla agregada entera no cabe en memoria).
     """
     window = min_window_weeks(split, sel)
     decisions = stability_decisions(stability, model_type, sel, stab, window, last_dev_week)
     if dev is not None:
-        cand = [d.feature for d in decisions if d.action == "keep" and d.feature in dev.columns]
+        names = dev.collect_schema().names() if isinstance(dev, pl.LazyFrame) else dev.columns
+        cand = [d.feature for d in decisions if d.action == "keep" and d.feature in names]
+        if isinstance(dev, pl.LazyFrame):
+            n = dev.select(pl.len()).collect().item()
+            step = max(1, n // sel.corr_sample)
+            dev = dev.select(cand).gather_every(step).collect(engine="streaming")
         corr = spearman_matrix(dev, cand, sel.corr_sample, seed)
         decisions = redundancy_filter(decisions, corr, sel.redundancy_corr, stab.psi_drop)
     meta = {

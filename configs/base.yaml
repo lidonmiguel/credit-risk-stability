@@ -59,6 +59,9 @@ data:
         - collaterals_typeofguarante_359M
         - subjectroles_name_541M
 
+  # Código de relleno de las categóricas *M: aparece aunque el registro no exista (ADR-005)
+  missing_codes: [a55475b1]
+
 leakage:
   # Política anti-fuga (ADR-005). Evidencia: notebooks/01_eda.ipynb, sección (c).
   # strict      → champion: se anula todo lo que no se conocía en date_decision.
@@ -169,7 +172,31 @@ features:
     # Sospecha de fuga (02 §a) → review + ablación (semana 3), no drop: la prueba no detecta
     # los controles positivos y confunde el reinicio de extracción con el cambio de año (ADR-006)
     lag_suspect_action: review
-  stability_report: reports/feature_stability.csv
+    lag_table: credit_bureau_a_2_active       # desfase = meses activos posteriores a la decisión
+    lag_year_month: [pmts_year_1139T, pmts_month_158T]
+  stability_report: reports/feature_stability.csv          # estáticas (02_temporal_drift)
+  stability_report_agg: reports/feature_stability_agg.csv  # agregadas (credit-risk stability)
+  case_batches: 8       # la tabla de features se construye por lotes de case_id (memoria)
+  # Depth 2 (ADR-005): registro → contrato (num_group1) → caso. Por contrato: nº de registros,
+  # max/media de cada numérica, cuota de meses con incidencia y recencia de la última, rango
+  # temporal y máximo en la ventana reciente; por caso: max/media sobre contratos y nº de
+  # contratos con incidencia. La columna de tiempo es la antigüedad respecto a la decisión.
+  two_level:
+    credit_bureau_a_2_active:
+      time_col: pmts_year_1139T_months   # meses antes de la decisión
+      flag_cols: [pmts_dpd_1073P]
+      windows: [12]
+    credit_bureau_a_2_closed:
+      time_col: pmts_year_507T_months
+      flag_cols: [pmts_dpd_303P]
+      windows: [12]
+    credit_bureau_b_2:
+      time_col: pmts_date_1107D_days     # días antes de la decisión
+      flag_cols: [pmts_dpdvalue_108P]
+      windows: [365]
+    applprev_2: {}                       # solo categóricas: nº de registros y de valores
+    person_2:
+      time_col: empls_employedfrom_796D_days
   selection:            # reglas R1–R5 de features.build (ADR-006); solo semanas de desarrollo
     calendar_rho: 0.8         # R1: |Spearman(mediana semanal, semana)| de *_days → reloj…
     calendar_psi_value: 0.25  #     …si además sus valores derivan (psi_value_mean)
@@ -189,6 +216,7 @@ monitoring:
   psi_alert: 0.25
 
 tracking:
-  mlflow_uri: mlruns
+  mlflow_uri: sqlite:///mlflow.db   # MLflow 3: el backend de ficheros ./mlruns está retirado
+  artifact_location: mlartifacts
   experiment: credit-risk-stability
   registered_model: credit-risk-pd

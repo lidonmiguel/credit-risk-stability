@@ -29,6 +29,8 @@ class DataCfg(BaseModel):
     # Tablas anchas con varios registros independientes por fila: tabla → registro → columnas.
     # Cada registro pasa a ser una tabla lógica <tabla>_<registro> (data.records).
     record_splits: dict[str, dict[str, list[str]]] = {}
+    # Códigos de relleno de las categóricas que significan "sin dato" (no son una categoría)
+    missing_codes: list[str] = []
 
 
 class SplitCfg(BaseModel):
@@ -54,6 +56,9 @@ class StabilityCfg(BaseModel):
     # Sospecha de fuga por desfase (02 §a): drop automático o review (+ ablación). Por defecto
     # review: la prueba no detecta los controles positivos ni separa el cambio de año (ADR-006)
     lag_suspect_action: Literal["drop", "review"] = "review"
+    # Serie de desfase de extracción (02 §a): tabla (lógica) y par año/mes de sus registros
+    lag_table: str | None = None
+    lag_year_month: tuple[str, str] | None = None
 
 
 class FeatureOverride(BaseModel):
@@ -84,13 +89,34 @@ class SelectionCfg(BaseModel):
     overrides: dict[str, FeatureOverride] = {}
 
 
+class TwoLevelSpec(BaseModel):
+    """Agregación en dos niveles de una tabla depth 2: registro → contrato → caso (ADR-005).
+
+    ``time_col``: antigüedad del registro respecto a la decisión (meses o días, ya relativa).
+    ``flag_cols``: columnas de morosidad (> 0 = incidencia): cuota de registros con incidencia
+    y recencia de la última. ``windows``: ventanas en las unidades de ``time_col``.
+    """
+
+    group_col: str = "num_group1"
+    time_col: str | None = None
+    flag_cols: list[str] = []
+    windows: list[float] = []
+
+
 class FeaturesCfg(BaseModel):
     max_missing_rate: float = 0.95
     min_iv: float = 0.02
     drop_high_psi: float = 0.25
     stability: StabilityCfg = StabilityCfg()
     selection: SelectionCfg = SelectionCfg()
+    # Informe de las estáticas (02_temporal_drift) y de las agregadas (`credit-risk stability`)
     stability_report: Path = Path("reports/feature_stability.csv")
+    stability_report_agg: Path = Path("reports/feature_stability_agg.csv")
+    # Tablas depth 2 lógicas → agregación en dos niveles; el resto de depth, en uno
+    two_level: dict[str, TwoLevelSpec] = {}
+    # Lotes de case_id (case_id % n) en los que se construye la tabla de features: acota la
+    # memoria (credit_bureau_a_2 tiene 188 M de filas) y escribe el dataset por partes
+    case_batches: int = 8
 
 
 class DropRowsRule(BaseModel):
@@ -153,7 +179,9 @@ class MonitoringCfg(BaseModel):
 
 
 class TrackingCfg(BaseModel):
-    mlflow_uri: str = "mlruns"
+    # MLflow ≥ 3.x: el backend de ficheros (./mlruns) está en mantenimiento → SQLite local
+    mlflow_uri: str = "sqlite:///mlflow.db"
+    artifact_location: str = "mlartifacts"  # artefactos de los runs (local, no versionado)
     experiment: str = "credit-risk-stability"
     registered_model: str = "credit-risk-pd"
 
