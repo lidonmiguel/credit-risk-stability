@@ -174,3 +174,146 @@ def plot_quartile_grid(
     )
     fig.tight_layout()
     return fig
+
+
+def plot_lag_scatter(
+    data: pl.DataFrame,
+    features: list[str],
+    stats: pl.DataFrame,
+    lag_col: str = "lag",
+    value_col: str = "gini_oriented",
+    ncols: int = 4,
+) -> Figure:
+    """Pequeños múltiplos: desfase de extracción semanal (x) frente al Gini semanal (y).
+
+    El título de cada panel lleva la Spearman y su IC por bootstrap de bloques.
+    """
+    apply_style()
+    nrows = -(-len(features) // ncols)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(2.9 * ncols, 2.5 * nrows), squeeze=False)
+    st = {r["feature"]: r for r in stats.iter_rows(named=True)}
+    for ax, f in zip(axes.flat, features, strict=False):
+        d = data.filter(pl.col("feature") == f)
+        ax.scatter(d[lag_col], d[value_col], s=10, color=SERIES_1, alpha=0.7, linewidths=0)
+        s = st.get(f)
+        sub = (
+            f"ρ = {s['lag_corr']:.2f} [{s['lag_corr_lo']:.2f}, {s['lag_corr_hi']:.2f}]" if s else ""
+        )
+        ax.set_title(f"{f}\n{sub}", fontsize=8.5)
+        ax.grid(axis="x", visible=False)
+    for ax in list(axes.flat)[len(features) :]:
+        ax.set_visible(False)
+    for ax in axes[-1, :]:
+        ax.set_xlabel("meses post-decisión visibles")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Gini semanal")
+    fig.suptitle(
+        "Desfase de extracción frente a Gini semanal · Spearman con IC bootstrap 95 %",
+        x=0.01,
+        ha="left",
+        fontsize=11,
+        fontweight="bold",
+        color=TEXT_PRIMARY,
+    )
+    fig.tight_layout()
+    return fig
+
+
+def plot_observed_vs_predicted(
+    weekly: pl.DataFrame,
+    bands: dict[str, tuple[float, float]],
+    week_col: str = "week",
+) -> Figure:
+    """Tasa de impago observada y PD media del modelo pre-COVID por semana (mismo eje: tasas).
+
+    ``bands``: periodos sombreados (etiqueta → (semana inicial, final)).
+    """
+    apply_style()
+    w = weekly.sort(week_col)
+    fig, ax = plt.subplots(figsize=(11, 3.6))
+    for label, (a, b) in bands.items():
+        ax.axvspan(a - 0.5, b + 0.5, color=BAND, zorder=0)
+        ax.text(
+            (a + b) / 2,
+            1.0,
+            label,
+            transform=ax.get_xaxis_transform(),
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            color=TEXT_SECONDARY,
+        )
+    x = w[week_col].to_numpy()
+    ax.plot(x, w["observed"].to_numpy(), color=SERIES_1, lw=1.6)
+    ax.plot(x, w["predicted"].to_numpy(), color=TEXT_PRIMARY, lw=1.2, ls="--")
+    ax.text(x[-1] + 0.8, w["observed"][-1], "observada", color=SERIES_1, va="center", fontsize=9)
+    ax.text(
+        x[-1] + 0.8,
+        w["predicted"][-1],
+        "predicha (modelo pre-COVID)",
+        color=TEXT_PRIMARY,
+        va="center",
+        fontsize=9,
+    )
+    ax.set_xlim(x.min() - 1, x.max() + 14)
+    ax.yaxis.set_major_locator(MultipleLocator(0.01))
+    ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    ax.set_xlabel("WEEK_NUM")
+    ax.set_title("Tasa de impago observada frente a PD predicha por semana", pad=18)
+    fig.tight_layout()
+    return fig
+
+
+def plot_calibration_periods(cal: pl.DataFrame, periods: list[str]) -> Figure:
+    """Calibración por deciles en cada periodo: PD predicha (x) frente a observada (y, Wilson)."""
+    apply_style()
+    fig, axes = plt.subplots(
+        1, len(periods), figsize=(3.6 * len(periods), 3.4), sharey=True, sharex=True, squeeze=False
+    )
+    top = float(max(cal["pred_mean"].max(), cal["ci_high"].max())) * 1.05
+    for ax, p in zip(axes[0], periods, strict=True):
+        d = cal.filter(pl.col("group") == p).sort("decile")
+        ax.plot([0, top], [0, top], color=GRID, lw=1, zorder=0)
+        r = d["observed"].to_numpy()
+        ax.errorbar(
+            d["pred_mean"],
+            r,
+            yerr=[r - d["ci_low"].to_numpy(), d["ci_high"].to_numpy() - r],
+            fmt="o",
+            color=SERIES_1,
+            ms=4,
+            elinewidth=1,
+            capsize=0,
+        )
+        ax.set_title(p, fontsize=10)
+        ax.set_xlabel("PD predicha")
+        ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        ax.grid(axis="x", visible=True, color=GRID)
+    axes[0, 0].set_ylabel("tasa observada")
+    fig.suptitle(
+        "Calibración por deciles del modelo pre-COVID · diagonal = calibración perfecta",
+        x=0.01,
+        ha="left",
+        fontsize=11,
+        fontweight="bold",
+        color=TEXT_PRIMARY,
+    )
+    fig.tight_layout()
+    return fig
+
+
+def plot_importance(importance: pl.DataFrame, top: int = 20, title: str = "") -> Figure:
+    """Barras horizontales de importancia (una serie, sin leyenda)."""
+    apply_style()
+    d = importance.head(top).reverse()
+    fig, ax = plt.subplots(figsize=(7, 0.28 * len(d) + 1))
+    ax.barh(d["feature"].to_list(), d["importance"].to_numpy(), color=SERIES_1, height=0.7)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", visible=True, color=GRID)
+    ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    ax.tick_params(axis="y", labelsize=8)
+    ax.set_xlabel("importancia (ganancia normalizada)")
+    ax.set_title(title)
+    fig.tight_layout()
+    return fig

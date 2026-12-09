@@ -80,6 +80,24 @@ def aggregate_depth_table(
     return out
 
 
+def select_aggregates(
+    table: pl.LazyFrame,
+    name: str,
+    aggs: dict[str, list[str]],
+    id_col: str = "case_id",
+) -> pl.LazyFrame:
+    """Agregados concretos a nivel caso (``{name}_{col}_{agg}``) más ``{name}_n_records``.
+
+    Para análisis dirigidos (p. ej. variables de control en 02_temporal_drift) sin agregar
+    la tabla entera. ``aggs``: columna → lista de agregaciones de Polars (``max``,
+    ``mean``, ``count``…).
+    """
+    return table.group_by(id_col).agg(
+        pl.len().alias(n_records_col(name)),
+        *(getattr(pl.col(c), a)().alias(f"{name}_{c}_{a}") for c, lst in aggs.items() for a in lst),
+    )
+
+
 def presence_flag(name: str) -> str:
     """Nombre del indicador de presencia de una tabla estática: static_cb_0 → has_static_cb."""
     return f"has_{name.removesuffix('_0')}"
