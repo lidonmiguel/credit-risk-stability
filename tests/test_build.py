@@ -17,6 +17,7 @@ from credit_risk.config import (
 from credit_risk.features.build import (
     ForbiddenFeatureError,
     feature_list_path,
+    is_relative_time,
     load_feature_list,
     min_window_weeks,
     resolve_model_features,
@@ -268,3 +269,12 @@ def test_calibration_window_is_inside_development():
     )
     with pytest.raises(ValueError, match="OOT"):
         calibration_mask(weeks, bad)
+
+
+def test_r1_applies_to_aggregated_relative_dates():
+    # un agregado de fechas relativas (credit_bureau_a_1_x_days_mean) es tan reloj como x_days
+    assert is_relative_time("applprev_1_approvaldate_319D_days_sum")
+    assert is_relative_time("credit_bureau_a_2_active_pmts_year_1139T_months_min_max")
+    assert not is_relative_time("days30_165L")  # recuento de consultas, no una fecha
+    row = _row("applprev_1_campaign_days_sum", calendar_rho=0.95, psi_value_mean=0.4)
+    assert _decide([row])["applprev_1_campaign_days_sum"].rule == "R1"

@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -163,6 +164,15 @@ def _num(row: dict[str, Any], col: str) -> float | None:
     return None if v is None or (isinstance(v, float) and np.isnan(v)) else float(v)
 
 
+_RELATIVE_TIME = re.compile(r"_(days|months)(_|$)")
+
+
+def is_relative_time(feature: str) -> bool:
+    """Fecha relativa a la decisión (``*_days``, ``*_months``) o un agregado suyo
+    (``*_days_mean``, ``*_months_min_max``...): candidatas a reloj encubierto (R1)."""
+    return bool(_RELATIVE_TIME.search(feature))
+
+
 def is_calendar_proxy(row: dict[str, Any], sel: SelectionCfg) -> bool:
     """R1: días relativos cuya mediana semanal sigue al calendario y cuyos valores derivan.
 
@@ -170,7 +180,7 @@ def is_calendar_proxy(row: dict[str, Any], sel: SelectionCfg) -> bool:
     semanal; una antigüedad de cliente puede tenerla sin derivar lo bastante como para
     importar. Un reloj (días desde una campaña de fecha fija) cumple ambas.
     """
-    if not row["feature"].endswith(("_days", "_months")):
+    if not is_relative_time(row["feature"]):
         return False
     rho, psi_value = _num(row, "calendar_rho"), _num(row, "psi_value_mean")
     return (

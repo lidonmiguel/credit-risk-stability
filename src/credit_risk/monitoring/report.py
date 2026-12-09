@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import polars as pl
 
 from credit_risk.config import SelectionCfg, StabilityCfg
+from credit_risk.features.build import is_relative_time
 from credit_risk.monitoring import temporal as tm
 
 # Columnas del CSV, en el orden del notebook 02 §b
@@ -128,7 +129,7 @@ def _batch_evidence(
             df, feats, week_col, target_col, weeks.dev, sel.min_presence, sel.overlap_coverage
         ),
         "calendar": tm.calendar_trend(
-            df, [c for c in feats if c.endswith(("_days", "_months"))], week_col, weeks.dev
+            df, [c for c in feats if is_relative_time(c)], week_col, weeks.dev
         ),
     }
     if lag is not None:
