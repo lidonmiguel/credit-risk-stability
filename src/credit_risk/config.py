@@ -16,6 +16,7 @@ class Paths(BaseModel):
     processed: Path
     reports: Path
     schema_path: Path = Path("artifacts/schema.json")  # contrato de entrada (versionado)
+    artifacts: Path = Path("artifacts")  # listas de features versionadas (ADR-006)
 
 
 class DataCfg(BaseModel):
@@ -25,6 +26,9 @@ class DataCfg(BaseModel):
     date_col: str = "date_decision"
     static_tables: list[str] = []  # depth 0: una fila por caso, se unen 1:1
     depth_tables: list[str] = []  # depth 1/2: se agregan a nivel case_id
+    # Tablas anchas con varios registros independientes por fila: tabla → registro → columnas.
+    # Cada registro pasa a ser una tabla lógica <tabla>_<registro> (data.records).
+    record_splits: dict[str, dict[str, list[str]]] = {}
 
 
 class SplitCfg(BaseModel):
@@ -32,6 +36,9 @@ class SplitCfg(BaseModel):
     valid_weeks: int = 10
     gap_weeks: int = 2
     holdout_weeks: int = 15
+    # Semanas de desarrollo (inclusive) donde se ajusta la calibración: tras el cambio de
+    # tasa base post-COVID (02_temporal_drift §c). Nunca semanas del OOT.
+    calibration_weeks: tuple[int, int] | None = None
 
 
 class StabilityCfg(BaseModel):
@@ -44,6 +51,37 @@ class StabilityCfg(BaseModel):
     max_relative_decay: float = 0.5  # caída del Gini a lo largo del periodo / Gini medio
     coverage_tol: float = 0.20  # cambio de cobertura referencia → últimas semanas
     last_weeks: int = 10  # semanas finales del desarrollo para medir la cobertura actual
+    # Sospecha de fuga por desfase (02 §a): drop automático o review (+ ablación). Por defecto
+    # review: la prueba no detecta los controles positivos ni separa el cambio de año (ADR-006)
+    lag_suspect_action: Literal["drop", "review"] = "review"
+
+
+class FeatureOverride(BaseModel):
+    """Decisión manual sobre una variable; prevalece sobre las reglas y queda en el artefacto."""
+
+    action: Literal["keep", "drop"]
+    reason: str
+
+
+class SelectionCfg(BaseModel):
+    """Reglas de selección R1–R5 (features.build, ADR-006). Todo con semanas de desarrollo."""
+
+    # R1: reloj encubierto. *_days cuya mediana semanal sigue al calendario y cuyos valores derivan
+    calendar_rho: float = 0.8
+    calendar_psi_value: float = 0.25
+    # R3: el scorecard exige un signo estable (cuota de semanas con Gini orientado > 0)
+    min_sign_stability: float = 0.75
+    # R4: disponibilidad de la fuente
+    min_presence: float = 0.01  # cobertura semanal a partir de la cual la fuente "existe"
+    overlap_coverage: tuple[float, float] = (0.05, 0.95)  # semanas donde coexisten con/sin
+    min_overlap_weeks: int = 20
+    min_effect_retention: float = 0.5  # efecto dentro de semana / efecto marginal (log-odds)
+    # Semanas mínimas tras la aparición para entrenar en ventana; None = derivado de split
+    min_window_weeks: int | None = None
+    # R5: redundancia
+    redundancy_corr: float = 0.9
+    corr_sample: int = 200_000
+    overrides: dict[str, FeatureOverride] = {}
 
 
 class FeaturesCfg(BaseModel):
@@ -51,6 +89,8 @@ class FeaturesCfg(BaseModel):
     min_iv: float = 0.02
     drop_high_psi: float = 0.25
     stability: StabilityCfg = StabilityCfg()
+    selection: SelectionCfg = SelectionCfg()
+    stability_report: Path = Path("reports/feature_stability.csv")
 
 
 class DropRowsRule(BaseModel):

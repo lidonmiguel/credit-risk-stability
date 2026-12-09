@@ -33,6 +33,31 @@ data:
     - debitcard_1
     - deposit_1
     - other_1
+  # Tablas anchas con dos registros independientes por fila (data.records, ADR-005).
+  # credit_bureau_a_2: el mes de pago j de un contrato ACTIVO y el mes j de uno CERRADO
+  # comparten (num_group1, num_group2) pero no contrato. Se separan en tablas lógicas
+  # credit_bureau_a_2_active / _closed. Asignación por feature_definitions y co-ocurrencia
+  # (los meses de pago, por co-ocurrencia: las descripciones de _158T y _706T están cruzadas).
+  record_splits:
+    credit_bureau_a_2:
+      active:
+        - pmts_year_1139T
+        - pmts_month_158T
+        - pmts_dpd_1073P
+        - pmts_overdue_1140A
+        - collater_valueofguarantee_1124L
+        - collater_typofvalofguarant_298M
+        - collaterals_typeofguarante_669M
+        - subjectroles_name_838M
+      closed:
+        - pmts_year_507T
+        - pmts_month_706T
+        - pmts_dpd_303P
+        - pmts_overdue_1152A
+        - collater_valueofguarantee_876L
+        - collater_typofvalofguarant_407M
+        - collaterals_typeofguarante_359M
+        - subjectroles_name_541M
 
 leakage:
   # Política anti-fuga (ADR-005). Evidencia: notebooks/01_eda.ipynb, sección (c).
@@ -72,10 +97,10 @@ leakage:
     credit_bureau_b_1:
       - [dpdmaxdateyear_742T, dpdmaxdatemonth_804T]
       - [overdueamountmaxdateyear_432T, overdueamountmaxdatemonth_494T]
-    # a_2: pares verificados por co-ocurrencia en los datos (01_eda, sección c);
-    # feature_definitions intercambia las descripciones de pmts_month_158T y _706T
-    credit_bureau_a_2:
+    # a_2 (tablas lógicas, ver data.record_splits): pares verificados por co-ocurrencia
+    credit_bureau_a_2_active:
       - [pmts_year_1139T, pmts_month_158T]
+    credit_bureau_a_2_closed:
       - [pmts_year_507T, pmts_month_706T]
   # strict: filas que se DESCARTAN (no se anulan) si algún disparador es posterior a la
   # decisión: contarlas en agregados (n_records, nº de pagos…) ya sería información futura.
@@ -83,10 +108,12 @@ leakage:
     applprev_1:              # solicitudes previas creadas después (y sus filas depth 2)
       date_col: creationdate_885D
       children: [applprev_2]
-    credit_bureau_a_2:       # meses de pago posteriores (activo o cerrado)
-      triggers_ym:
-        - [pmts_year_1139T, pmts_month_158T]
-        - [pmts_year_507T, pmts_month_706T]
+    # Meses de pago posteriores, cada registro por su propio mes: un mes activo posterior
+    # ya no arrastra al mes cerrado (anterior) que compartía la fila física
+    credit_bureau_a_2_active:
+      triggers_ym: [[pmts_year_1139T, pmts_month_158T]]
+    credit_bureau_a_2_closed:
+      triggers_ym: [[pmts_year_507T, pmts_month_706T]]
     # Hacienda: la fecha de respuesta (+14 fija) es sello de extracción; el contenido se
     # filtra por su propia fecha de evento. tax_registry_a_1 no tiene ninguna (solo
     # recorddate, siempre a +14): se conserva bajo supuesto → ablación en semana 3 (ADR-005)
@@ -123,6 +150,9 @@ split:
   valid_weeks: 10
   gap_weeks: 2          # embargo entre train y valid para evitar fuga
   holdout_weeks: 15     # últimas semanas reservadas como test "fuera de tiempo"
+  # Calibración (D4, ADR-005): se ajusta en las últimas semanas de DESARROLLO, ya con la tasa
+  # base post-COVID (02_temporal_drift §c). Nunca en el OOT, que solo evalúa.
+  calibration_weeks: [69, 76]
 
 features:
   max_missing_rate: 0.95
@@ -136,6 +166,22 @@ features:
     max_relative_decay: 0.5   # caída del Gini en el periodo / Gini medio
     coverage_tol: 0.20        # PSI explicado por cambio de cobertura → review, no drop
     last_weeks: 10            # cobertura "actual" = últimas 10 semanas de desarrollo
+    # Sospecha de fuga (02 §a) → review + ablación (semana 3), no drop: la prueba no detecta
+    # los controles positivos y confunde el reinicio de extracción con el cambio de año (ADR-006)
+    lag_suspect_action: review
+  stability_report: reports/feature_stability.csv
+  selection:            # reglas R1–R5 de features.build (ADR-006); solo semanas de desarrollo
+    calendar_rho: 0.8         # R1: |Spearman(mediana semanal, semana)| de *_days → reloj…
+    calendar_psi_value: 0.25  #     …si además sus valores derivan (psi_value_mean)
+    min_sign_stability: 0.75  # R3 (scorecard): cuota de semanas con Gini orientado > 0
+    min_presence: 0.01        # R4: cobertura semanal desde la que la fuente "existe"
+    overlap_coverage: [0.05, 0.95]  # R4: semanas donde coexisten casos con y sin fuente
+    min_overlap_weeks: 20     # R4: semanas de solapamiento mínimas para el test within-week
+    min_effect_retention: 0.5 # R4: log OR dentro de semana / log OR marginal
+    min_window_weeks: null    # R4: semanas tras la aparición para entrenar en ventana (null = folds)
+    redundancy_corr: 0.9      # R5: |Spearman| a partir del cual dos variables son redundantes
+    corr_sample: 200000
+    overrides: {}             # decisiones manuales: {variable: {action: keep|drop, reason: ...}}
 
 monitoring:
   psi_bins: 10

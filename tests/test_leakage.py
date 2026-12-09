@@ -254,11 +254,13 @@ def test_real_policy_matches_schema_contract():
 
     from credit_risk.config import load_config
     from credit_risk.data.load import load_schema
+    from credit_risk.data.records import split_schema
 
     cfg = load_config("configs/base.yaml")
     if not Path(cfg.paths.schema_path).is_file():
         pytest.skip("sin artifacts/schema.json")
-    validate_policy(cfg.leakage, load_schema(cfg.paths.schema_path))
+    schema = split_schema(load_schema(cfg.paths.schema_path), cfg.data.record_splits)
+    validate_policy(cfg.leakage, schema)
 
 
 def test_guard_rejects_absolute_time_features():
@@ -312,7 +314,8 @@ def payments():
     )
 
 
-def test_strict_drops_post_decision_payment_rows(payments, base):
+def test_strict_drops_rows_with_any_post_decision_trigger(payments, base):
+    # Mecanismo genérico (varios disparadores por fila). a_2 real: tablas lógicas, test_records
     rule = DropRowsRule(triggers_ym=[("ya", "ma"), ("yc", "mc")])
     pol = _drop_policy(credit_bureau_a_2=rule)
     out = apply_policy(payments, base, "credit_bureau_a_2", pol).collect()
