@@ -162,8 +162,8 @@ demuestra criterio, no solo código.
     variable, la comparación desarrollo/OOT solo entre casos donde la fuente existe; y AUC con y
     sin los indicadores. Así se separa "el periodo se nota en la disponibilidad" (R4, ADR-006) de
     "el periodo se nota en los valores" (deriva real).
-  - **Pendiente para la semana 2:** agregación en dos niveles (pago → contrato → caso) y elección de
-    la columna de ventana por tabla.
+  - **Agregación en dos niveles (pago → contrato → caso):** resuelta en ADR-007. **Pendiente:** la
+    columna de ventana de las tablas depth 1 (hoy, agregación sin ventanas).
 - **Evidencia:** `notebooks/01_eda.ipynb` §c, `notebooks/02_temporal_drift.ipynb` §a y §c.
   **Tests:** `tests/test_leakage.py`, `tests/test_records.py`.
 
@@ -246,3 +246,71 @@ demuestra criterio, no solo código.
   propia tabla de estabilidad (semana 2).
 - **Evidencia:** `notebooks/02_temporal_drift.ipynb` §a, §b, §d y §e. **Tests:**
   `tests/test_build.py`, `tests/test_temporal.py`.
+
+## ADR-007 · Agregación en dos niveles, pipeline por lotes y estabilidad de las agregadas
+- **Fecha:** 2026-12-09 · **Estado:** aceptada.
+- **Contexto:** las tablas depth 2 (`credit_bureau_a_2` activos/cerrados, `credit_bureau_b_2`,
+  `applprev_2`, `person_2`) se agregaban en una sola pasada a nivel caso, mezclando contratos de
+  distinta longitud. `credit_bureau_a_2` tiene 188 M de filas y la tabla de casos ~1.200
+  columnas: no cabe en memoria (16 GB) ni para construirla ni para evaluarla.
+- **Decisiones:**
+  1. **Dos niveles** (`features.two_level`): por contrato (`num_group1`) se calculan:
+     - nº de meses, max/media de cada numérica y nº de valores de cada categórica;
+     - el rango temporal (registro más reciente y profundidad del historial);
+     - para las columnas de morosidad: la cuota de meses con incidencia, la antigüedad de la
+       última y el máximo en la ventana reciente (12 meses; 365 días en `b_2`).
+
+     Por caso se calculan el max/media sobre contratos y el nº de contratos con incidencia.
+  2. **Código de relleno `a55475b1` → nulo** (`data.missing_codes`): aparece aunque el registro
+     no exista, así que no es una categoría.
+  3. **Recuentos nulos, no 0, si el caso no tiene registros en la fuente.** En los datos no se
+     distingue "sin historial" de "la fuente aún no se extraía".
+     - **Evidencia:** `credit_bureau_a_2_closed_n_records` es 0 en todos los casos antes de la
+       semana 21 y > 0 en el 90 % después. Con 0, ese recuento era un reloj que R4 no veía
+       (no hay nulos) y el PSI tampoco (los deciles de una referencia casi toda a 0 colapsan
+       en un solo tramo).
+     - Con nulo, la cobertura lo detecta, y los modelos conservan la información en el tramo
+       NaN de la WoE y en los nulos nativos de LightGBM.
+  4. **Pipeline por lotes de `case_id`** (`features.case_batches` = 8): la política anti-fuga y
+     los agregados de un caso solo dependen de sus filas. Cada lote se procesa por separado y el
+     dataset se escribe en partes: `data/processed/{split}_features_{modo}/part-*.parquet`, con
+     las agregadas en Float32. El tiempo es de 77 s para train y test, y el pico de memoria,
+     de unos 1,5 GB.
+  5. **Estabilidad de las agregadas** (`credit-risk stability` →
+     `reports/feature_stability_agg.csv`):
+     - es el mismo cálculo que `02_temporal_drift` §b, por lotes de 60 columnas;
+     - solo usa semanas de desarrollo;
+     - la prueba de desfase se hace solo en `strict` y no decide nada (ADR-006).
+
+     `select-features` une los dos informes y aplica R0–R7 a todas las variables. R5 lee del
+     dataset solo las supervivientes, en una submuestra de 200.000 filas.
+  6. **MLflow en SQLite** (`sqlite:///mlflow.db`, artefactos en `mlartifacts/`): MLflow 3.18
+     retira el backend de ficheros `./mlruns`. Cada run registra parámetros, métricas, Gini
+     semanal del OOT, la lista de features y su sha256. El resumen versionado se guarda en
+     `reports/metrics/<modelo>_<modo>.json`.
+- **Resultados (strict):**
+  - **Agregadas:** 919 variables, con 368 drop, 307 review y 244 keep.
+  - **Historial de contratos cerrados (`a_2_closed`):** cobertura del 4 % en la referencia y del
+    90 % al final; aparece en la semana 21. Tiene Gini 0,39, pero la retención del efecto de
+    disponibilidad dentro de la semana es −2,4: el efecto marginal se invierte dentro de la
+    semana, así que el indicador sería un reloj.
+    - R4 lo descarta entero: la ventana desde la semana 21 deja 56 semanas, menos de 62.
+    - Lo mismo ocurre con `credit_bureau_b_1/b_2` (semana 16, 61 semanas) y con 65 agregadas
+      de `credit_bureau_a_1` que aparecen en la semana 21.
+  - **Listas:** 186 variables en la scorecard y 240 en el GBDT (antes, 72 y 84 solo con
+    estáticas). `train_from_week` = 10.
+  - **Scorecard baseline (OOT):**
+    - estabilidad 0,507, Gini medio 0,530, AUC 0,772;
+    - ECE de 0,0080 a 0,0028 y O/E de 0,73 a 1,07 tras la recalibración Platt en las semanas
+      69–76.
+- **Pendiente (semana 3):**
+  - **Signos de la scorecard:** 7 de los 25 coeficientes sobre WoE son positivos (signo
+    contraintuitivo por colinealidad). Hay que filtrar por signo o forzar WoE monótona
+    (`woe.monotonic` aún no se aplica).
+  - **Predicción del OOT:** hoy es la media de las PD de los folds, mientras que el calibrador
+    se ajusta sobre el OOF de un solo fold. La alternativa es reentrenar en todo el desarrollo.
+  - **Ventanas de las tablas depth 1.**
+  - **El protocolo de ablación de ADR-005.**
+- **Tests:** `tests/test_aggregate.py` (dos niveles, códigos de relleno, recuentos nulos) y
+  `tests/test_train.py` (scorecard de extremo a extremo con cambio de prior y MLflow, y
+  estabilidad por lotes igual a una sola pasada).

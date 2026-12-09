@@ -1,4 +1,4 @@
-.PHONY: install data eda features select train evaluate drift serve test lint format clean
+.PHONY: install data eda features stability select train evaluate drift serve test lint format clean
 
 MODEL ?= lgbm
 CONFIG ?= configs/base.yaml
@@ -17,11 +17,17 @@ eda:
 	python -m nbconvert --to html --execute --ExecutePreprocessor.timeout=3600 \
 		--output-dir reports/notebooks $(EDA_NOTEBOOKS)
 
+# Dataset de features por lotes de case_id → data/processed/{split}_features_{modo}/part-*.parquet
 features:
 	credit-risk features --config $(CONFIG)
 
+# Estabilidad de las variables agregadas (depth 1/2) → reports/feature_stability_agg.csv
+stability:
+	credit-risk stability --config $(CONFIG)
+
 # Listas de features por modelo (ADR-006): lee reports/feature_stability.csv (make eda) y
-# escribe artifacts/features_{modo}_{modelo}.json, que train consume tal cual
+# reports/feature_stability_agg.csv (make stability) y escribe
+# artifacts/features_{modo}_{modelo}.json, que train consume tal cual
 select:
 	credit-risk select-features --config $(CONFIG)
 

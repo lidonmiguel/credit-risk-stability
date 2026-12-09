@@ -120,10 +120,11 @@ pip install -e ".[dev,gbdt,serving,tracking,explain]"
 make data
 
 # 3. Pipeline completo
-make features
+make features                 # data/processed/train_features_strict/ (por lotes de case_id)
 make eda                      # notebooks → reports/ (incluye reports/feature_stability.csv)
+make stability                # reports/feature_stability_agg.csv (variables agregadas)
 make select                   # artifacts/features_strict_{scorecard,gbdt}.json (ADR-006)
-make train MODEL=lgbm         # o MODEL=scorecard; usa la lista de features del artefacto
+make train MODEL=scorecard    # o MODEL=lgbm; métricas en MLflow (sqlite:///mlflow.db) y reports/metrics/
 make evaluate
 make drift
 
@@ -133,12 +134,20 @@ make serve                    # http://localhost:8000/docs
 
 ## 7. Resultados
 
-| Modelo | AUC valid | Gini estabilidad (valid) | Private LB | ECE | Notas |
-|---|---|---|---|---|---|
-| Scorecard WoE + logística | — | — | — | — | Baseline interpretable |
-| LightGBM monotónico | — | — | — | — | Champion candidato |
-| LightGBM + calibración | — | — | — | — | |
-| Ensemble | — | — | — | — | |
+Modo `strict`, desarrollo desde la semana 10 (`train_from_week`), OOT = semanas 77–91. La
+métrica oficial (`gini_stability`) solo depende del orden de los scores. El ECE y el O/E
+(impagos observados / esperados) miden la PD **tras recalibrar** en las semanas 69–76 del
+desarrollo; entre paréntesis, antes de recalibrar.
+
+| Modelo | Variables | AUC OOF | Estabilidad OOF | AUC OOT | Gini medio OOT | **Estabilidad OOT** | ECE OOT | O/E OOT | Private LB | Notas |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Scorecard WoE + logística | 186 → 25 por fold | 0,737 | 0,458 | 0,772 | 0,530 | **0,507** | 0,0028 (0,0080) | 1,07 (0,73) | — | Baseline interpretable; Platt en 69–76 |
+| LightGBM monotónico | | | | | | | | | — | Champion candidato |
+| LightGBM + calibración | | | | | | | | | — | |
+| Ensemble | | | | | | | | | — | |
+
+Detalle por fold, Gini semanal del OOT y coeficientes: `reports/metrics/<modelo>_strict.json` y
+MLflow (`mlflow ui --backend-store-uri sqlite:///mlflow.db`).
 
 > Rellena esta tabla a medida que avances. Incluye siempre la **puntuación en el leaderboard privado**
 > (envío tardío) para dar una referencia objetiva.

@@ -22,7 +22,13 @@
 - **Ventana de calibración:** semanas 69–76 del desarrollo (post-COVID, ADR-004/005 D4).
 - **Definición de impago:** `target = 1` según la competición.
 - **Tasa de impago:** 3,26 % en el desarrollo y 2,14 % en el OOT (cambio de prior post-COVID).
-- **Tratamiento de nulos, outliers y fuga temporal:** …
+- **Tratamiento de nulos, outliers y fuga temporal:**
+  - **Nulos:** son un tramo propio de la WoE en la scorecard y nulos nativos en LightGBM. El
+    código de relleno `a55475b1` cuenta como nulo, y un caso sin registros en una fuente tiene
+    sus agregadas nulas (ADR-007).
+  - **Fuga temporal:** se aplica la política `strict`: cada registro se filtra por su fecha de
+    evento frente a `date_decision` (ADR-005).
+  - **Outliers:** no se tratan aparte. Los tramos por cuantiles de la WoE los acotan.
 
 ## 4. Métricas
 | Conjunto | AUC | Gini | Gini estabilidad | KS | ECE | Brier |
@@ -59,9 +65,11 @@ tasa de aprobación, adverse impact ratio, bad-approved y good-rejected rates.
 - **Política anti-fuga `strict`:** el modelo solo ve lo conocido en `date_decision`. El Gini
   publicado en Kaggle (modo `competition`, con la ventana de extracción de +14 días) no es
   comparable con el de este modelo.
-- **Selección de variables (ADR-006):** de momento solo variables estáticas (72 en el
-  scorecard, 84 en el GBDT). Los agregados del buró y de profundidad están pendientes de su
-  propia evaluación de estabilidad.
+- **Selección de variables (ADR-006/007):** estáticas y agregadas de las tablas depth 1/2 (186
+  en la scorecard, 240 en el GBDT). El historial de contratos cerrados del buró (`a_2_closed`)
+  y `credit_bureau_b_*` quedan fuera: aparecen a mitad del desarrollo (semanas 21 y 16) y no
+  dejan 62 semanas de entrenamiento. Un caso sin registros en una fuente tiene todas sus
+  agregadas nulas: no se distingue "sin historial" de "fuente no disponible".
 - **Prueba de fuga por desfase de extracción sin poder concluyente:** las sospechosas se conservan
   marcadas, pendientes de ablación.
 - **Fuentes que aparecen a mitad del periodo:** se entrena desde la semana 10, y las que aparecen
