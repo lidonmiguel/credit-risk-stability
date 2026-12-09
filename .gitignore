@@ -11,6 +11,7 @@ access_token*
 # Artefactos
 mlruns/
 mlartifacts/
+mlflow.db
 /models/
 *.pkl
 *.joblib
