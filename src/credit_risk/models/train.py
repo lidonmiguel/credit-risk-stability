@@ -104,10 +104,45 @@ def calibration_metrics(
     }
 
 
-def _fit(mcfg: dict, Xtr, ytr, Xva, yva):
-    if mcfg["type"] == "gbdt":
-        from credit_risk.models.gbdt import fit_lgbm
+def final_train_weeks(cfg: Config, start: int, last_dev: int) -> tuple[int, int]:
+    """Semanas del modelo final (ADR-007): de ``start`` hasta antes de la ventana de
+    calibración menos el embargo. El calibrador se ajusta con los scores de ESTE modelo en
+    semanas que no ha visto (10–66 → embargo 67–68 → calibración 69–76)."""
+    if cfg.split.calibration_weeks is None:
+        return start, last_dev
+    end = cfg.split.calibration_weeks[0] - cfg.split.gap_weeks - 1
+    if end <= start:
+        raise ValueError(f"sin semanas para el modelo final: {start}–{end}")
+    return start, end
 
+
+def _scorecard(mcfg: dict):
+    from credit_risk.models.scorecard import Scorecard
+
+    sel = mcfg.get("selection", {})
+    return Scorecard(
+        max_bins=mcfg["woe"]["max_bins"],
+        min_bin_share=mcfg["woe"]["min_bin_share"],
+        monotonic=bool(mcfg["woe"].get("monotonic", False)),
+        min_iv=mcfg.get("min_iv", 0.02),
+        C=mcfg["logistic"]["C"],
+        max_features=mcfg["max_features"],
+        max_corr=sel.get("max_corr"),
+        max_vif=sel.get("max_vif"),
+        enforce_sign=bool(sel.get("enforce_sign", False)),
+    )
+
+
+def _fit(mcfg: dict, Xtr, ytr, Xva=None, yva=None, n_estimators: int | None = None):
+    """Ajusta un modelo. GBDT: con early stopping sobre (Xva, yva) en los folds; en el modelo
+    final, sin validación y con ``n_estimators`` fijo (media de las mejores iteraciones)."""
+    if mcfg["type"] == "gbdt":
+        from credit_risk.models.gbdt import fit_lgbm, fit_lgbm_fixed
+
+        if n_estimators is not None:
+            return fit_lgbm_fixed(
+                Xtr, ytr, mcfg["params"], mcfg.get("monotone_constraints"), n_estimators
+            )
         return fit_lgbm(
             Xtr,
             ytr,
@@ -117,15 +152,7 @@ def _fit(mcfg: dict, Xtr, ytr, Xva, yva):
             mcfg.get("monotone_constraints"),
             mcfg.get("early_stopping_rounds", 200),
         )
-    from credit_risk.models.scorecard import Scorecard
-
-    return Scorecard(
-        max_bins=mcfg["woe"]["max_bins"],
-        min_bin_share=mcfg["woe"]["min_bin_share"],
-        min_iv=mcfg.get("min_iv", 0.02),
-        C=mcfg["logistic"]["C"],
-        max_features=mcfg["max_features"],
-    ).fit(Xtr, ytr)
+    return _scorecard(mcfg).fit(Xtr, ytr)
 
 
 def _predict(mcfg: dict, model, X) -> np.ndarray:
@@ -133,18 +160,20 @@ def _predict(mcfg: dict, model, X) -> np.ndarray:
 
 
 def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
-    """Entrena con folds temporales desde ``train_from_week``, recalibra en las semanas de
-    calibración del desarrollo (D4) y evalúa en el OOT. Registra todo en MLflow.
+    """Folds para varianza e hiperparámetros; modelo final + calibrador para el OOT (ADR-007).
 
-    - **Validación:** folds *expanding window* con embargo sobre las semanas
-      [``train_from_week``, último desarrollo]; OOF = predicción de cada fold en su bloque.
-    - **OOT:** media de las PD de los modelos de los folds. Métrica oficial sobre el score
-      bruto (solo depende del orden; una recalibración monótona no la cambia).
-    - **Calibración:** se ajusta sobre el OOF de ``split.calibration_weeks`` y se evalúa en
-      el OOT (ECE y O/E, antes y después).
+    - **Folds:** *expanding window* con embargo sobre [``train_from_week``, último
+      desarrollo]. Dan las métricas OOF y su dispersión entre folds; no puntúan el OOT.
+    - **Modelo final:** entrenado en ``final_train_weeks`` (10–66).
+    - **Calibrador (D4):** ajustado con los scores del modelo final en
+      ``split.calibration_weeks`` (69–76), que el modelo no ha visto.
+    - **OOT:** puntuado con el modelo final (métrica oficial, sobre el score bruto: solo
+      depende del orden) y con el calibrador (ECE y O/E, antes y después).
+
+    El reentreno con más semanas es solo para el envío a Kaggle y va aparte.
     """
     mcfg = load_yaml(model_cfg_path)
-    d = cfg.data
+    d, split = cfg.data, cfg.split
     flist_path = feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, mcfg["type"])
     if not flist_path.is_file():
         raise FileNotFoundError(
@@ -156,18 +185,17 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
     feats = resolve_model_features(candidates, flist)
     print(f"{len(feats)} features de {flist_path}")
 
-    dev_idx, oot_idx = holdout_split(df[d.week_col], cfg.split.holdout_weeks)
+    dev_idx, oot_idx = holdout_split(df[d.week_col], split.holdout_weeks)
     dev, oot = df.iloc[dev_idx], df.iloc[oot_idx]
     # R4 (ADR-006): con fuentes que aparecen a mitad del periodo, se entrena desde su aparición
     start = int(flist.get("train_from_week", 0))
     dev = dev[dev[d.week_col] >= start]
-    print(
-        f"desarrollo: semanas {start}–{dev[d.week_col].max()}, {len(dev):,} casos; OOT {len(oot):,}"
-    )
+    last_dev = int(dev[d.week_col].max())
+    print(f"desarrollo: semanas {start}–{last_dev}, {len(dev):,} casos; OOT {len(oot):,}")
 
+    # ---------------------------------------------------------------- folds (varianza)
     oof = pd.Series(np.nan, index=dev.index)
-    models, folds = [], []
-    split = cfg.split
+    folds, best_iters = [], []
     for k, (tr, va) in enumerate(
         temporal_folds(dev[d.week_col], split.n_folds, split.valid_weeks, split.gap_weeks)
     ):
@@ -176,6 +204,7 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
         m = _fit(mcfg, Xtr, ytr, Xva, yva)
         oof.iloc[va] = _predict(mcfg, m, Xva)
         wtr, wva = dev.iloc[tr][d.week_col], dev.iloc[va][d.week_col]
+        va_res = dev.iloc[va][[d.week_col, d.target_col]].assign(s=oof.iloc[va])
         fold = {
             "fold": k,
             "train_weeks": f"{wtr.min()}-{wtr.max()}",
@@ -183,40 +212,63 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
             "n_train": len(tr),
             "n_valid": len(va),
             "valid_auc": float(roc_auc_score(yva, oof.iloc[va])),
+            "valid_mean_gini": float(weekly_gini(va_res, d.week_col, d.target_col, "s").mean()),
         }
         if mcfg["type"] == "scorecard":
             fold["n_model_features"] = len(m.features_)
+        else:
+            best_iters.append(int(m.best_iteration_ or m.n_estimators))
         folds.append(fold)
-        models.append(m)
         print(
             f"fold {k}: train {fold['train_weeks']} valid {fold['valid_weeks']} "
             f"AUC {fold['valid_auc']:.4f}"
         )
-
     has_oof = oof.notna()
     metrics = score_metrics(
         dev.loc[has_oof, d.target_col], oof[has_oof], dev.loc[has_oof, d.week_col], "oof"
     )
-    raw_oot = np.mean([_predict(mcfg, m, oot[feats]) for m in models], axis=0)
-    metrics |= score_metrics(oot[d.target_col], raw_oot, oot[d.week_col], "oot")
+    fold_auc = np.array([f["valid_auc"] for f in folds])
+    metrics |= {"fold_auc_mean": float(fold_auc.mean()), "fold_auc_sd": float(fold_auc.std())}
 
-    # Recalibración (D4): OOF de las semanas de calibración del desarrollo, nunca el OOT
+    # ---------------------------------------------------------------- modelo final
+    lo, hi = final_train_weeks(cfg, start, last_dev)
+    in_final = dev[d.week_col].between(lo, hi)
+    n_est = int(np.mean(best_iters)) if best_iters else None
+    final = _fit(
+        mcfg, dev.loc[in_final, feats], dev.loc[in_final, d.target_col], n_estimators=n_est
+    )
+    print(f"modelo final: semanas {lo}–{hi}, {int(in_final.sum()):,} casos")
+
+    # Calibrador (D4) con los scores del modelo final en la ventana de calibración
     method = mcfg.get("calibration", {}).get("method", "none")
-    mask = has_oof & calibration_mask(dev[d.week_col], cfg)
-    cal = Calibrator(method).fit(oof[mask].to_numpy(), dev.loc[mask, d.target_col].to_numpy())
+    in_cal = calibration_mask(dev[d.week_col], cfg)
+    if split.calibration_weeks is None:
+        in_cal &= False
+    raw_cal = _predict(mcfg, final, dev.loc[in_cal, feats]) if in_cal.any() else np.array([])
+    cal = Calibrator(method if in_cal.any() else "none").fit(
+        raw_cal, dev.loc[in_cal, d.target_col].to_numpy()
+    )
+
+    raw_oot = _predict(mcfg, final, oot[feats])
     pd_oot = cal.transform(raw_oot)
+    metrics |= score_metrics(oot[d.target_col], raw_oot, oot[d.week_col], "oot")
     metrics |= calibration_metrics(oot[d.target_col], raw_oot, "oot_raw")
     metrics |= calibration_metrics(oot[d.target_col], pd_oot, "oot")
-    metrics |= calibration_metrics(
-        dev.loc[mask, d.target_col], cal.transform(oof[mask].to_numpy()), "calwin"
-    )
+    if in_cal.any():
+        metrics |= calibration_metrics(dev.loc[in_cal, d.target_col], raw_cal, "calwin_raw")
+        metrics |= calibration_metrics(
+            dev.loc[in_cal, d.target_col], cal.transform(raw_cal), "calwin"
+        )
     metrics |= {
         "n_features": float(len(feats)),
         "train_from_week": float(start),
         "n_dev": float(len(dev)),
+        "n_final": float(in_final.sum()),
         "n_oot": float(len(oot)),
-        "n_calibration": float(mask.sum()),
+        "n_calibration": float(in_cal.sum()),
     }
+    if mcfg["type"] == "scorecard":
+        metrics["n_model_features"] = float(len(final.features_))
     weekly = weekly_gini(
         oot[[d.week_col, d.target_col]].assign(score=raw_oot), d.week_col, d.target_col
     )
@@ -226,22 +278,29 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
         "run_name": run_name,
         "model": mcfg["name"],
         "leakage_mode": cfg.leakage.mode,
-        "calibration": {"method": method, "weeks": list(split.calibration_weeks or [])},
+        "final_model": {"train_weeks": f"{lo}-{hi}", "n_estimators": n_est},
+        "calibration": {
+            "method": cal.method,
+            "weeks": list(split.calibration_weeks or []),
+            "params": cal.params(),
+        },
         "metrics": metrics,
         "folds": folds,
         "weekly_gini_oot": {int(k): float(v) for k, v in weekly.items()},
         "feature_list": {"path": flist_path.as_posix(), "sha256": file_sha256(flist_path)},
     }
     if mcfg["type"] == "scorecard":
-        report["coefficients_last_fold"] = (
-            models[-1]
-            .coefficients()
+        report["coefficients"] = (
+            final.coefficients()
             .sort_values("coef", key=abs, ascending=False)
             .to_dict(orient="records")
         )
+        report["selection"] = final.selection_report().to_dict(orient="records")
     out = Path(cfg.paths.reports) / "metrics" / f"{run_name}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8")
+    out.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False, default=str) + chr(10), encoding="utf-8"
+    )
 
     mlflow, run = _mlflow_run(cfg, run_name)
     with run:
@@ -253,11 +312,12 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
                     "leakage_mode": cfg.leakage.mode,
                     "n_features": len(feats),
                     "train_from_week": start,
+                    "final_train_weeks": f"{lo}-{hi}",
                     "n_folds": split.n_folds,
                     "valid_weeks": split.valid_weeks,
                     "gap_weeks": split.gap_weeks,
                     "holdout_weeks": split.holdout_weeks,
-                    "calibration_method": method,
+                    "calibration_method": cal.method,
                     "calibration_weeks": str(split.calibration_weeks),
                     "feature_list_sha256": report["feature_list"]["sha256"],
                 }

@@ -3,17 +3,23 @@ type: scorecard
 woe:
   max_bins: 10
   min_bin_share: 0.05
-  monotonic: true      # pendiente: Scorecard aún no fuerza WoE monótona (semana 3)
+  monotonic: true      # WoE monótona: tramos por cuantiles + fusión de pequeños + PAV
 logistic:
   C: 0.1
   penalty: l2
   max_iter: 1000
-max_features: 25      # las de mayor IV de cada fold (IV ≥ min_iv) entre las del artefacto
+max_features: 25      # tope tras el stepwise (entre las del artefacto, IV ≥ min_iv)
 min_iv: 0.02
+# Scorecard publicable (ADR-007): sin signos contraintuitivos
+selection:
+  max_corr: 0.7         # |ρ| entre WoE: gana la de mayor IV
+  max_vif: 5.0
+  enforce_sign: true    # stepwise forward por IV: rechaza variables que inviertan algún signo
 
 calibration:
-  # D4 (ADR-005): Platt (intercepto + pendiente sobre el logit del score) ajustado en el OOF de
-  # split.calibration_weeks (69–76). Corrige el cambio de prior post-COVID sin tocar el orden.
+  # D4 (ADR-005/007): Platt (intercepto + pendiente sobre el logit del score) ajustado con los
+  # scores del modelo final (semanas 10–66) en split.calibration_weeks (69–76). Corrige el
+  # cambio de prior post-COVID sin tocar el orden.
   method: sigmoid
 
 scoring:

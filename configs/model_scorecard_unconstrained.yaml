@@ -1,0 +1,26 @@
+# Versión anterior (sin monotonía ni restricciones de signo): solo para medir el coste
+# de la scorecard publicable. Misma lista de features y mismo protocolo de entrenamiento.
+name: scorecard_unconstrained
+type: scorecard
+woe:
+  max_bins: 10
+  min_bin_share: 0.05
+  monotonic: false
+logistic:
+  C: 0.1
+  penalty: l2
+  max_iter: 1000
+max_features: 25      # tope tras el stepwise (entre las del artefacto, IV ≥ min_iv)
+min_iv: 0.02
+selection: {}
+
+calibration:
+  # D4 (ADR-005/007): Platt (intercepto + pendiente sobre el logit del score) ajustado con los
+  # scores del modelo final (semanas 10–66) en split.calibration_weeks (69–76). Corrige el
+  # cambio de prior post-COVID sin tocar el orden.
+  method: sigmoid
+
+scoring:
+  base_score: 600
+  base_odds: 50
+  pdo: 20

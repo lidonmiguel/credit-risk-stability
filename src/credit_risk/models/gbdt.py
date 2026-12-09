@@ -44,6 +44,24 @@ def fit_lgbm(
     return model
 
 
+def fit_lgbm_fixed(
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    params: dict[str, Any],
+    monotone: dict[str, int] | None,
+    n_estimators: int,
+):
+    """Modelo final sin conjunto de validación: nº de árboles fijado desde los folds."""
+    import lightgbm as lgb
+
+    params = dict(params)
+    params.pop("n_estimators", None)
+    if monotone:
+        params["monotone_constraints"] = monotone_vector(list(X_train.columns), monotone)
+        params["monotone_constraints_method"] = "advanced"
+    return lgb.LGBMClassifier(n_estimators=n_estimators, **params).fit(X_train, y_train)
+
+
 def feature_importance(model, kind: str = "gain") -> pd.DataFrame:
     imp = model.booster_.feature_importance(importance_type=kind)
     names = model.booster_.feature_name()

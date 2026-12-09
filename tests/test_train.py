@@ -93,6 +93,13 @@ def test_train_scorecard_end_to_end(project):
     )
     assert report["folds"][0]["train_weeks"].startswith("10-")
     assert [f["valid_weeks"] for f in report["folds"]][-1] == "67-76"
+    # modelo final 10–66 (embargo 67–68) y calibrador con SUS scores en 69–76 (ADR-007)
+    assert report["final_model"]["train_weeks"] == "10-66"
+    assert report["calibration"]["method"] == "sigmoid"
+    assert set(report["calibration"]["params"]) == {"intercept", "slope"}
+    # scorecard publicable: todos los coeficientes con el signo esperado (negativo sobre WoE)
+    assert all(c["coef"] < 0 for c in report["coefficients"])
+    assert {c["feature"] for c in report["coefficients"]} <= {"x1", "x2", "noise"}
     # señal real en OOF y OOT; la métrica oficial con sus componentes
     assert m["oof_auc"] > 0.7 and m["oot_auc"] > 0.7
     assert {"oot_stability", "oot_mean_gini", "oot_slope", "oot_resid_std"} <= m.keys()

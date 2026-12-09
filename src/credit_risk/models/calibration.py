@@ -26,6 +26,15 @@ class Calibrator:
             self._model = LogisticRegression().fit(_logit(raw).reshape(-1, 1), y)
         return self
 
+    def params(self) -> dict[str, float]:
+        """Parámetros del mapeo (Platt: PD = σ(intercepto + pendiente · logit(score)))."""
+        if self.method == "sigmoid" and self._model is not None:
+            return {
+                "intercept": float(self._model.intercept_[0]),
+                "slope": float(self._model.coef_[0][0]),
+            }
+        return {}
+
     def transform(self, raw: np.ndarray) -> np.ndarray:
         raw = np.asarray(raw, dtype=float)
         if self.method == "none" or self._model is None:
