@@ -1,8 +1,10 @@
 """Agregación de tablas 1:N (depth 1 y 2) a una fila por ``case_id``.
 
-Reglas clave para evitar fuga temporal:
-- Solo se usan registros con fecha anterior a ``date_decision``.
-- Las ventanas (últimos 3/6/12 meses) se calculan respecto a ``date_decision``.
+La fuga temporal **no** se trata aquí: las tablas llegan ya filtradas por la política
+anti-fuga (``data.leakage``), con las fechas convertidas a días/meses antes de la decisión.
+Las ventanas temporales solo se calculan si se indica explícitamente la columna de
+referencia (``window_col``, en días antes de la decisión): elegirla es una decisión de
+feature engineering por tabla, no un efecto del orden de las columnas.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import polars as pl
 NUM_AGGS = ("mean", "max", "min", "std", "sum")
 # Índices de posición dentro del caso (depth 1/2): son claves, no variables
 GROUP_KEYS = ("num_group1", "num_group2")
+DAYS_PER_MONTH = 30.44
 
 
 def _numeric_aggs(cols: list[str], prefix: str) -> list[pl.Expr]:
@@ -30,47 +33,50 @@ def _categorical_aggs(cols: list[str], prefix: str) -> list[pl.Expr]:
     return exprs
 
 
+def n_records_col(name: str) -> str:
+    return f"{name}_n_records"
+
+
 def aggregate_depth_table(
     table: pl.LazyFrame,
-    base: pl.LazyFrame,
     name: str,
     id_col: str = "case_id",
-    date_col: str = "date_decision",
+    window_col: str | None = None,
     windows_months: tuple[int, ...] = (6, 12),
 ) -> pl.LazyFrame:
-    """Agrega una tabla depth>0 a nivel ``case_id`` con agregados globales y por ventana."""
+    """Agrega una tabla depth>0 a nivel ``case_id``.
+
+    Numéricas y booleanas (como 0/1): mean/max/min/std/sum. Texto: nº de valores distintos y
+    último valor. Con ``window_col``: nº de registros y medias en los últimos N meses.
+    """
     schema = table.collect_schema()
+    bool_cols = [c for c, t in schema.items() if t == pl.Boolean]
+    if bool_cols:
+        table = table.with_columns(pl.col(bool_cols).cast(pl.Int8))
+        schema = table.collect_schema()
     num_cols = [
         c for c, t in schema.items() if c != id_col and t.is_numeric() and c not in GROUP_KEYS
     ]
-    cat_cols = [c for c, t in schema.items() if c != id_col and t == pl.Utf8]
-    date_cols = [c for c, t in schema.items() if t == pl.Date]
+    cat_cols = [c for c, t in schema.items() if c != id_col and t == pl.String]
 
-    joined = table.join(base.select(id_col, date_col), on=id_col, how="inner")
-
-    # Filtro anti-fuga: descartar registros posteriores a la decisión
-    if date_cols:
-        ref = date_cols[0]
-        joined = joined.filter(pl.col(ref).is_null() | (pl.col(ref) <= pl.col(date_col)))
-
-    out = joined.group_by(id_col).agg(
-        [pl.len().alias(f"{name}_n_records")]
+    out = table.group_by(id_col).agg(
+        [pl.len().alias(n_records_col(name))]
         + _numeric_aggs(num_cols, name)
         + _categorical_aggs(cat_cols, name)
     )
-
-    if date_cols:
-        ref = date_cols[0]
+    if window_col is not None:
         for m in windows_months:
             w = (
-                joined.filter(pl.col(ref) >= pl.col(date_col).dt.offset_by(f"-{m}mo"))
+                table.filter(pl.col(window_col) <= m * DAYS_PER_MONTH)
                 .group_by(id_col)
                 .agg(
                     [pl.len().alias(f"{name}_n_last{m}m")]
                     + [pl.col(c).mean().alias(f"{name}_{c}_mean_last{m}m") for c in num_cols]
                 )
             )
-            out = out.join(w, on=id_col, how="left")
+            out = out.join(w, on=id_col, how="left").with_columns(
+                pl.col(f"{name}_n_last{m}m").fill_null(0)
+            )
     return out
 
 
@@ -107,5 +113,7 @@ def build_case_table(
     """Une la tabla base con las tablas estáticas (1:1) y las agregadas (depth 1/2)."""
     df = join_static_tables(base, static_tables or {}, id_col)
     for name, tbl in depth_tables.items():
-        df = df.join(aggregate_depth_table(tbl, base, name, id_col=id_col), on=id_col, how="left")
+        df = df.join(aggregate_depth_table(tbl, name, id_col=id_col), on=id_col, how="left")
+        # Sin registros en esta fuente es información ("sin historial"), no un nulo
+        df = df.with_columns(pl.col(n_records_col(name)).fill_null(0))
     return df

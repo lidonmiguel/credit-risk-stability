@@ -34,6 +34,83 @@ data:
     - deposit_1
     - other_1
 
+leakage:
+  # Política anti-fuga (ADR-005). Evidencia: notebooks/01_eda.ipynb, sección (c).
+  # strict      → champion: se anula todo lo que no se conocía en date_decision.
+  # competition → experimento: datos tal como los publica Kaggle (ventana de +14 días).
+  mode: strict
+  max_future_years: 30           # fechas contractuales más allá → nulo
+  sentinel_before: 1901-01-01    # fechas (o años) anteriores → nulo
+  sentinel_flag_min_rate: 0.01   # flag <col>_is_sentinel si afecta a >1 % de filas (train)
+  # Sellos de extracción/actualización: no son eventos del cliente → nunca son features
+  extraction_dates:
+    - responsedate_1012D
+    - responsedate_4527233D
+    - responsedate_4917613D
+    - assignmentdate_4527235D
+    - recorddate_4527225D
+    - refreshdate_3813885D
+    - lastupdate_1112D
+    - lastupdate_388D
+    - lastupdate_260D
+    - processingdate_168D
+  # Futuras por definición y conocidas al decidir (plazo restante)
+  contractual_dates:
+    - dateofcredend_289D
+    - dateofcredend_353D
+    - contractmaturitydate_151D
+    - contractenddate_991D
+    - firstdatedue_489D
+    - firstnonzeroinstldate_307D
+  # El resto de columnas Date son de evento: en strict, valor > date_decision → nulo.
+  # Fechas codificadas como (año, mes): evento con resolución mensual (mes > mes de decisión)
+  year_month_dates:
+    credit_bureau_a_1:
+      - [dpdmaxdateyear_596T, dpdmaxdatemonth_89T]
+      - [overdueamountmaxdateyear_2T, overdueamountmaxdatemonth_365T]
+      - [dpdmaxdateyear_896T, dpdmaxdatemonth_442T]
+      - [overdueamountmaxdateyear_994T, overdueamountmaxdatemonth_284T]
+    credit_bureau_b_1:
+      - [dpdmaxdateyear_742T, dpdmaxdatemonth_804T]
+      - [overdueamountmaxdateyear_432T, overdueamountmaxdatemonth_494T]
+    # a_2: pares verificados por co-ocurrencia en los datos (01_eda, sección c);
+    # feature_definitions intercambia las descripciones de pmts_month_158T y _706T
+    credit_bureau_a_2:
+      - [pmts_year_1139T, pmts_month_158T]
+      - [pmts_year_507T, pmts_month_706T]
+  # strict: solicitudes previas creadas después de esta decisión (y sus filas depth 2)
+  drop_rows_after:
+    applprev_1:
+      date_col: creationdate_885D
+      children: [applprev_2]
+  # strict: el test de recencia muestra señal en el estado de esas filas → se anula
+  null_if_after:
+    credit_bureau_a_1:
+      - triggers: [overdueamountmax2date_1142D, numberofoverdueinstlmaxdat_641D]
+        triggers_ym:
+          - [dpdmaxdateyear_596T, dpdmaxdatemonth_89T]
+          - [overdueamountmaxdateyear_2T, overdueamountmaxdatemonth_365T]
+        columns:      # estado del contrato ACTIVO; se conservan los atributos contractuales
+          - dpdmax_139P
+          - overdueamount_659A
+          - overdueamountmax_155A
+          - overdueamountmax2_14A
+          - totaldebtoverduevalue_178A
+          - debtoverdue_47A
+          - numberofoverdueinstls_725L
+          - numberofoverdueinstlmax_1039L
+          - outstandingamount_362A
+          - residualamount_856A
+          - totaloutstanddebtvalue_39A
+          - debtoutstand_525A
+          - numberofoutstandinstls_59L
+          - contractst_545M
+    credit_bureau_a_2:
+      - triggers_ym: [[pmts_year_1139T, pmts_month_158T]]      # pagos de contrato activo
+        columns: [pmts_dpd_1073P, pmts_overdue_1140A]
+      - triggers_ym: [[pmts_year_507T, pmts_month_706T]]       # pagos de contrato cerrado
+        columns: [pmts_dpd_303P, pmts_overdue_1152A]
+
 split:
   # Validación temporal: entrenar en semanas antiguas, validar en las siguientes
   n_folds: 5

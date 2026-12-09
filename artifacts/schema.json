@@ -539,5 +539,6 @@
       "amtdepositoutgoing_4809442A": "Float64",
       "num_group1": "Int64"
     }
-  }
+  },
+  "sentinel_flags": {}
 }

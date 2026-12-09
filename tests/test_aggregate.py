@@ -38,6 +38,23 @@ def test_group_keys_are_not_aggregated_as_features(base):
             "x_1A": [1.0, 2.0, 3.0],
         }
     )
-    cols = aggregate_depth_table(depth2, base, "t").collect_schema().names()
+    cols = aggregate_depth_table(depth2, "t").collect_schema().names()
     assert not [c for c in cols if "num_group" in c]
     assert "t_x_1A_mean" in cols
+
+
+def test_booleans_aggregated_and_missing_history_is_zero(base):
+    depth = pl.LazyFrame({"case_id": [1, 1], "num_group1": [0, 1], "flag_1L": [True, False]})
+    df = build_case_table(base, {"t": depth}).collect().sort("case_id")
+    assert df["t_flag_1L_mean"].to_list() == [0.5, None, None]
+    # sin registros en la fuente = 0 registros, no desconocido
+    assert df["t_n_records"].to_list() == [2, 0, 0]
+
+
+def test_windows_only_with_explicit_reference_column(base):
+    depth = pl.LazyFrame({"case_id": [1, 1], "x_1A": [1.0, 3.0], "ref_days": [10, 300]})
+    no_win = aggregate_depth_table(depth, "t").collect_schema().names()
+    assert not [c for c in no_win if "last" in c and "m" in c.split("_")[-1]]
+    win = aggregate_depth_table(depth, "t", window_col="ref_days").collect()
+    assert win["t_n_last6m"].to_list() == [1]
+    assert win["t_x_1A_mean_last6m"].to_list() == [1.0]

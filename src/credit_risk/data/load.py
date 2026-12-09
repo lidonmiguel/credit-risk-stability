@@ -98,15 +98,20 @@ def build_schema(raw_dir: str | Path, tables: Iterable[str]) -> Schema:
     return {t: infer_table_schema(raw_dir, t, "train") for t in tables}
 
 
-def save_schema(schema: Schema, path: str | Path) -> Path:
+def save_schema(
+    schema: Schema, path: str | Path, sentinel_flags: dict[str, list[str]] | None = None
+) -> Path:
+    """Guarda el contrato. ``sentinel_flags``: columnas que generan ``<col>_is_sentinel``,
+    decididas en train (ver ``data.leakage.sentinel_flag_columns``)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "version": SCHEMA_VERSION,
         "date_format": DATE_FORMAT,
         "tables": {t: {c: str(d) for c, d in cols.items()} for t, cols in schema.items()},
+        "sentinel_flags": sentinel_flags or {},
     }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
     return path
 
 
@@ -115,6 +120,10 @@ def load_schema(path: str | Path) -> Schema:
     if payload.get("version") != SCHEMA_VERSION:
         raise ValueError(f"Versión de esquema no soportada: {payload.get('version')}")
     return {t: {c: _DTYPES[d] for c, d in cols.items()} for t, cols in payload["tables"].items()}
+
+
+def load_sentinel_flags(path: str | Path) -> dict[str, list[str]]:
+    return json.loads(Path(path).read_text(encoding="utf-8")).get("sentinel_flags", {})
 
 
 # --------------------------------------------------------------------------- lectura
