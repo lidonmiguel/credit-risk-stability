@@ -1,4 +1,4 @@
-.PHONY: install data eda features train evaluate drift serve test lint format clean
+.PHONY: install data eda features select train evaluate drift serve test lint format clean
 
 MODEL ?= lgbm
 CONFIG ?= configs/base.yaml
@@ -14,10 +14,16 @@ data:
 # reports/notebooks/ (HTML, ignorado por git; en git los notebooks van sin salidas)
 EDA_NOTEBOOKS ?= notebooks/01_eda.ipynb notebooks/02_temporal_drift.ipynb
 eda:
-	python -m nbconvert --to html --execute --ExecutePreprocessor.timeout=3600 		--output-dir reports/notebooks $(EDA_NOTEBOOKS)
+	python -m nbconvert --to html --execute --ExecutePreprocessor.timeout=3600 \
+		--output-dir reports/notebooks $(EDA_NOTEBOOKS)
 
 features:
 	credit-risk features --config $(CONFIG)
+
+# Listas de features por modelo (ADR-006): lee reports/feature_stability.csv (make eda) y
+# escribe artifacts/features_{modo}_{modelo}.json, que train consume tal cual
+select:
+	credit-risk select-features --config $(CONFIG)
 
 train:
 	credit-risk train --config $(CONFIG) --model configs/model_$(MODEL).yaml

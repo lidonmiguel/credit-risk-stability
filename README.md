@@ -92,7 +92,9 @@ make data
 
 # 3. Pipeline completo
 make features
-make train MODEL=lgbm         # o MODEL=scorecard
+make eda                      # notebooks → reports/ (incluye reports/feature_stability.csv)
+make select                   # artifacts/features_strict_{scorecard,gbdt}.json (ADR-006)
+make train MODEL=lgbm         # o MODEL=scorecard; usa la lista de features del artefacto
 make evaluate
 make drift
 
