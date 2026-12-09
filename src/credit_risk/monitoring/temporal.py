@@ -154,15 +154,22 @@ def lag_sensitivity(
     )
 
 
-def combine_lag_tests(tests: Mapping[str, pl.DataFrame], primary: str = "strict") -> pl.DataFrame:
-    """Une varias pruebas de ``lag_sensitivity`` (p. ej. strict, competition, delta).
+def combine_lag_tests(
+    tests: Mapping[str, pl.DataFrame],
+    primary: str = "strict",
+    flag_tests: Sequence[str] | None = None,
+) -> pl.DataFrame:
+    """Une varias pruebas de fuga por desfase (``lag_sensitivity``, ``reset_discontinuity``).
 
-    ``lag_corr`` y su IC salen de ``primary``; ``lag_suspect`` es True si **cualquiera** de
-    las pruebas lo marca, y ``lag_tests`` dice cuáles.
+    ``lag_corr`` y su IC salen de ``primary`` (descriptivo). ``lag_suspect`` es True si
+    **cualquiera** de ``flag_tests`` (por defecto, todas) la marca, y ``lag_tests`` dice
+    cuáles. Las pruebas que no están en ``flag_tests`` se informan pero no marcan.
     """
     out = tests[primary].select("feature", "lag_corr", "lag_corr_lo", "lag_corr_hi")
     names = []
     for name, t in tests.items():
+        if flag_tests is not None and name not in flag_tests:
+            continue
         out = out.join(
             t.select("feature", pl.col("lag_suspect").alias(f"_s_{name}")), on="feature", how="left"
         )
@@ -176,6 +183,90 @@ def combine_lag_tests(tests: Mapping[str, pl.DataFrame], primary: str = "strict"
     return out.with_columns(
         pl.any_horizontal(flags).alias("lag_suspect"), which.alias("lag_tests")
     ).drop([f"_s_{n}" for n in names])
+
+
+def extraction_reset(
+    lag: pl.DataFrame, lag_col: str = "lag", weeks: Sequence[int] | None = None
+) -> int:
+    """Semana en la que el desfase de extracción sube más de golpe (nuevo lote)."""
+    d = lag.sort("week")
+    if weeks is not None:
+        d = d.filter(pl.col("week").is_in(list(weeks)))
+    d = d.with_columns(pl.col(lag_col).diff().alias("_jump"))
+    return int(d.sort("_jump", descending=True, nulls_last=True)["week"][0])
+
+
+def reset_discontinuity(
+    weekly: pl.DataFrame,
+    cutoff: int,
+    placebo_weeks: Sequence[int],
+    h: int = 8,
+    donut: int = 1,
+    value_col: str = "gini_oriented",
+    alpha: float = 0.05,
+) -> pl.DataFrame:
+    """Salto del Gini semanal en el reinicio del lote de extracción, contra cortes placebo.
+
+    Dentro de un lote, el desfase es casi una función lineal de la semana (ρ ≈ −1): no se puede
+    separar del calendario. En el reinicio, en cambio, el desfase salta (~0 → ~10 meses)
+    mientras el calendario sigue igual. Si la variable se alimenta de información posterior,
+    su Gini debe saltar hacia arriba ahí.
+
+    - Salto en ``cutoff``: media de ``[cutoff, cutoff+h)`` − media de
+      ``[cutoff-donut-h, cutoff-donut)``. El *donut* excluye las semanas de transición.
+    - **Placebo:** el mismo estadístico en todos los cortes ``c`` cuyas dos ventanas caen
+      dentro de ``placebo_weeks``, un tramo sin reinicio. Su media recoge la deriva típica en
+      ``h`` semanas (la tendencia) y su dispersión, el ruido.
+    - ``reset_z`` = (salto − media placebo) / sd placebo. Sospechosa si
+      ``reset_z > z_{1-alpha}``: prueba de una cola, porque la fuga solo puede *subir* el Gini.
+    """
+    from scipy.stats import norm
+
+    pw = sorted(set(placebo_weeks))
+    cuts = [
+        c
+        for c in range(pw[0], pw[-1] + 2)
+        if all(w in pw for w in range(c - donut - h, c - donut))
+        and all(w in pw for w in range(c, c + h))
+    ]
+    z_crit = float(norm.ppf(1 - alpha))
+    rows = []
+    for (feat,), g in weekly.group_by("feature", maintain_order=True):
+        series = dict(zip(g["week"].to_list(), g[value_col].to_list(), strict=True))
+
+        def jump(c: int, series: dict = series) -> float:
+            before = [series.get(w) for w in range(c - donut - h, c - donut)]
+            after = [series.get(w) for w in range(c, c + h)]
+            before = [v for v in before if v is not None and np.isfinite(v)]
+            after = [v for v in after if v is not None and np.isfinite(v)]
+            if len(before) < h / 2 or len(after) < h / 2:
+                return np.nan
+            return float(np.mean(after) - np.mean(before))
+
+        j = jump(cutoff)
+        plac = np.array([jump(c) for c in cuts])
+        plac = plac[np.isfinite(plac)]
+        if not np.isfinite(j) or len(plac) < 5 or plac.std(ddof=1) == 0:
+            z = np.nan
+            mu = sd = np.nan
+        else:
+            mu, sd = float(plac.mean()), float(plac.std(ddof=1))
+            z = (j - mu) / sd
+        rows.append(
+            {
+                "feature": feat,
+                "reset_jump": j,
+                "placebo_mean": mu,
+                "placebo_sd": sd,
+                "reset_z": z,
+                "n_placebo": len(plac),
+            }
+        )
+    return (
+        pl.DataFrame(rows)
+        .with_columns(pl.col("reset_jump", "placebo_mean", "placebo_sd", "reset_z").fill_nan(None))
+        .with_columns((pl.col("reset_z") > z_crit).fill_null(False).alias("lag_suspect"))
+    )
 
 
 # --------------------------------------------------------------------------- PSI
@@ -286,6 +377,7 @@ def feature_stability_table(
     reference_weeks: Sequence[int] | None = None,
     coverage_tol: float = 0.20,
     last_weeks: int = 10,
+    lag_action: str = "drop",
 ) -> pl.DataFrame:
     """Una fila por variable: psi_max, psi_mean, gini_mean, gini_slope, lag_corr y flag.
 
@@ -299,6 +391,8 @@ def feature_stability_table(
     - **review**: picos de deriva (psi_max ≥ psi_drop), deriva moderada (psi_mean ≥
       psi_review) o pérdida de poder (decay > max_relative_decay).
     - **keep**: el resto.
+
+    ``lag_action`` decide si la sospecha de fuga (``lag_suspect``) lleva a drop o a review.
 
     Cobertura (si ``psi_weekly`` trae ``psi_value``/``coverage`` y hay ``reference_weeks``):
     se compara la cobertura de la referencia con la de las últimas ``last_weeks`` semanas.
@@ -317,6 +411,7 @@ def feature_stability_table(
             pl.cov("week", "gini_oriented").alias("_cov"),
             pl.col("week").var().alias("_var"),
             pl.col("coverage").mean().alias("coverage_mean"),
+            (pl.col("gini_oriented") > 0).mean().alias("gini_pos_share"),
             pl.len().alias("n_weeks"),
         )
         .with_columns((pl.col("_cov") / pl.col("_var")).alias("gini_slope"))
@@ -363,14 +458,18 @@ def feature_stability_table(
         & ~gone
     ).fill_null(False)
     psi_drift = (pl.col("psi_mean") >= psi_drop).fill_null(False) & ~cov_break
+    if lag_action not in ("drop", "review"):
+        raise ValueError(f"lag_action debe ser drop o review: {lag_action}")
+    suspect = pl.col("lag_suspect").fill_null(False)
     drop = (
-        pl.col("lag_suspect").fill_null(False)
+        (suspect & pl.lit(lag_action == "drop"))
         | psi_drift
         | gone
         | (pl.col("gini_mean").fill_null(0) < min_gini)
     )
     review = (
-        (pl.col("psi_max") >= psi_drop)
+        suspect
+        | (pl.col("psi_max") >= psi_drop)
         | (pl.col("psi_mean") >= psi_review)
         | (pl.col("decay") > max_relative_decay)
         | cov_break
@@ -400,6 +499,141 @@ def feature_stability_table(
         .alias("flag"),
         reason.alias("reason"),
     ).sort("flag", "gini_mean", descending=[False, True])
+
+
+# --------------------------------------------------------------------------- disponibilidad
+def _log_or(n1: np.ndarray, d1: np.ndarray, n0: np.ndarray, d0: np.ndarray) -> tuple[float, float]:
+    """Log odds ratio (con/sin fuente) de una tabla 2×2 agregada, con su error estándar."""
+    a, b = d1.sum() + 0.5, (n1 - d1).sum() + 0.5
+    c, d = d0.sum() + 0.5, (n0 - d0).sum() + 0.5
+    return float(np.log(a * d / (b * c))), float(np.sqrt(1 / a + 1 / b + 1 / c + 1 / d))
+
+
+def _mantel_haenszel(
+    n1: np.ndarray, d1: np.ndarray, n0: np.ndarray, d0: np.ndarray
+) -> tuple[float, float]:
+    """Log OR de Mantel-Haenszel por estratos (semanas) y su EE (Robins-Breslow-Greenland)."""
+    a, b, c, d = d1, n1 - d1, d0, n0 - d0
+    n = a + b + c + d
+    r, s = a * d / n, b * c / n
+    if r.sum() == 0 or s.sum() == 0:
+        return np.nan, np.nan
+    p, q = (a + d) / n, (b + c) / n
+    var = (
+        (p * r).sum() / (2 * r.sum() ** 2)
+        + (p * s + q * r).sum() / (2 * r.sum() * s.sum())
+        + (q * s).sum() / (2 * s.sum() ** 2)
+    )
+    return float(np.log(r.sum() / s.sum())), float(np.sqrt(var))
+
+
+def _sustained_onset(
+    weeks: list[int], coverage: list[float], min_presence: float, sustain: int
+) -> int | None:
+    """Primera semana que abre una racha de ``sustain`` semanas con cobertura ≥ umbral.
+
+    Una racha más corta que llega hasta la última semana también cuenta: la fuente existe
+    desde ahí hasta hoy (p. ej. ``contractssum`` en las 3 últimas semanas de desarrollo).
+    """
+    run = 0
+    for i, c in enumerate(coverage):
+        run = run + 1 if c >= min_presence else 0
+        if run == sustain or (run and i == len(coverage) - 1):
+            return int(weeks[i - run + 1])
+    return None
+
+
+def availability_effect(
+    df: pl.DataFrame,
+    features: Sequence[str],
+    week_col: str,
+    target_col: str,
+    weeks: Sequence[int],
+    min_presence: float = 0.01,
+    overlap_coverage: tuple[float, float] = (0.05, 0.95),
+    sustain: int = 4,
+) -> pl.DataFrame:
+    """¿El efecto de "la fuente está informada" sobre el impago se mantiene dentro de la semana?
+
+    Para cada variable, el indicador es ``no nulo``. Se compara:
+
+    - **Efecto marginal:** log OR con/sin fuente sumando todas las semanas de ``weeks``.
+      Mezcla el efecto del caso con el del calendario: si la fuente aparece cuando baja el
+      impago, el indicador parece protector solo por la fecha.
+    - **Efecto dentro de semana:** log OR de Mantel-Haenszel con la semana como estrato, solo
+      en las semanas donde coexisten casos con y sin fuente (cobertura en
+      ``overlap_coverage``). Compara casos del mismo calendario.
+
+    ``onset_week``: inicio de la primera racha de ``sustain`` semanas seguidas con cobertura
+    ≥ ``min_presence`` (una semana suelta de arranque no cuenta). ``appears`` es True si
+    la fuente no existía al principio de ``weeks`` (aparece a mitad del periodo). En ese caso
+    la ausencia anterior es estructural (calendario), no del caso.
+    ``retention`` = log OR dentro de semana / log OR marginal.
+    """
+    ws = sorted(set(weeks))
+    sub = df.filter(pl.col(week_col).is_in(ws))
+    rows = []
+    for f in features:
+        t = (
+            sub.group_by(week_col)
+            .agg(
+                pl.col(f).is_not_null().sum().alias("n1"),
+                (pl.col(f).is_not_null() & (pl.col(target_col) == 1)).sum().alias("d1"),
+                pl.col(f).is_null().sum().alias("n0"),
+                (pl.col(f).is_null() & (pl.col(target_col) == 1)).sum().alias("d0"),
+            )
+            .sort(week_col)
+            .with_columns((pl.col("n1") / (pl.col("n1") + pl.col("n0"))).alias("cov"))
+        )
+        onset = _sustained_onset(t[week_col].to_list(), t["cov"].to_list(), min_presence, sustain)
+        arr = {k: t[k].to_numpy().astype(float) for k in ("n1", "d1", "n0", "d0")}
+        lo, hi = overlap_coverage
+        ov = t.filter(pl.col("cov").is_between(lo, hi))
+        ova = {k: ov[k].to_numpy().astype(float) for k in ("n1", "d1", "n0", "d0")}
+        marg, marg_se = _log_or(**arr) if onset is not None else (np.nan, np.nan)
+        mh, mh_se = _mantel_haenszel(**ova) if ov.height else (np.nan, np.nan)
+        rows.append(
+            {
+                "feature": f,
+                "onset_week": onset,
+                "appears": onset is not None and onset > ws[0],
+                "overlap_weeks": ov.height,
+                "log_or_marginal": marg,
+                "log_or_marginal_se": marg_se,
+                "log_or_within": mh,
+                "log_or_within_se": mh_se,
+            }
+        )
+    out = pl.DataFrame(rows, schema_overrides={"onset_week": pl.Int64})
+    return out.with_columns(pl.col(pl.Float64).fill_nan(None)).with_columns(
+        (pl.col("log_or_within") / pl.col("log_or_marginal")).alias("retention")
+    )
+
+
+def calendar_trend(
+    df: pl.DataFrame, features: Sequence[str], week_col: str, weeks: Sequence[int]
+) -> pl.DataFrame:
+    """Spearman entre la mediana semanal de cada variable y la semana (``calendar_rho``).
+
+    Una variable de días relativos anclada a un evento de fecha fija (una campaña, una
+    oferta) crece con la fecha de decisión: es un reloj aunque no sea una fecha absoluta.
+    """
+    med = (
+        df.filter(pl.col(week_col).is_in(list(weeks)))
+        .group_by(week_col)
+        .agg(pl.col(list(features)).median())
+        .sort(week_col)
+    )
+    rows = []
+    for f in features:
+        m = med.select(week_col, f).drop_nulls()
+        rho = (
+            m.select(pl.corr(week_col, f, method="spearman")).item()
+            if m.height >= 10 and m[f].n_unique() > 1
+            else None
+        )
+        rows.append({"feature": f, "calendar_rho": rho})
+    return pl.DataFrame(rows, schema={"feature": pl.String, "calendar_rho": pl.Float64})
 
 
 # --------------------------------------------------------------------------- calibración

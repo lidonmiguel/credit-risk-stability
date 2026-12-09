@@ -288,3 +288,156 @@ def test_stability_coverage_rules():
     assert r["value_drift"]["flag"] == "drop" and "psi_mean" in r["value_drift"]["reason"]
     assert r["ramp_up"]["coverage_ref"] == pytest.approx(0.3)
     assert r["ramp_up"]["coverage_last"] == pytest.approx(0.9)
+
+
+# --------------------------------------------------------------- desfase sin tendencia (§a)
+def _ramp_lag(n_weeks=80, reset=54):
+    """Dos rampas como en los datos: 12 → 0 meses y, tras el reinicio, otra vez desde 12."""
+    w = np.arange(n_weeks)
+    lag = np.where(w < reset, 12 - w * 12 / reset, 12 - (w - reset) * 12 / reset)
+    return pl.DataFrame({"week": w, "lag": lag})
+
+
+def test_extraction_reset_finds_the_jump():
+    assert tm.extraction_reset(_ramp_lag()) == 54
+
+
+def test_reset_discontinuity_flags_leak_not_trend():
+    lag = _ramp_lag()
+    w = lag["week"].to_numpy()
+    rng = np.random.default_rng(3)
+    noise = rng.normal(0, 0.005, len(w))
+    series = {
+        "leaky": 0.20 + 0.02 * lag["lag"].to_numpy() + noise,  # sube con el desfase
+        "trend": 0.10 + 0.003 * w + noise,  # tendencia suave: misma deriva en el placebo
+        "flat": 0.15 + noise,
+    }
+    weekly = pl.concat(
+        pl.DataFrame({"feature": f, "week": w, "gini_oriented": v}) for f, v in series.items()
+    )
+    out = tm.reset_discontinuity(weekly, cutoff=54, placebo_weeks=range(3, 53), h=8)
+    res = {r["feature"]: r for r in out.iter_rows(named=True)}
+    assert res["leaky"]["lag_suspect"] and res["leaky"]["reset_z"] > 5
+    assert not res["trend"]["lag_suspect"]  # la tendencia sale en el placebo, no es fuga
+    assert not res["flat"]["lag_suspect"]
+    assert res["leaky"]["n_placebo"] > 20
+
+
+def test_reset_discontinuity_without_data_is_not_suspect():
+    weekly = pl.DataFrame(
+        {"feature": ["x"] * 5, "week": [50, 51, 52, 54, 55], "gini_oriented": 0.1}
+    )
+    out = tm.reset_discontinuity(weekly, cutoff=54, placebo_weeks=range(3, 53), h=8)
+    assert out["reset_z"].to_list() == [None] and out["lag_suspect"].to_list() == [False]
+
+
+def test_combine_lag_tests_only_flags_selected_tests():
+    base = pl.DataFrame({"feature": ["a"], "lag_corr": [0.5], "lag_corr_lo": [0.1]})
+    tests = {
+        "raw": base.with_columns(
+            pl.lit(0.9).alias("lag_corr_hi"), pl.lit(True).alias("lag_suspect")
+        ),
+        "reset": pl.DataFrame({"feature": ["a"], "lag_suspect": [False]}),
+    }
+    out = tm.combine_lag_tests(tests, primary="raw", flag_tests=["reset"])
+    assert out["lag_suspect"].to_list() == [False] and out["lag_corr"].to_list() == [0.5]
+
+
+# --------------------------------------------------------------- disponibilidad (R4)
+def _availability_frame(seed=0):
+    """Tres fuentes en 60 semanas; la tasa de impago cae a la mitad desde la semana 40.
+
+    - ``appear``: no existe hasta la semana 40 (aparece con la caída del impago).
+    - ``clock``: cobertura del 20 % al 80 % con el tiempo, sin efecto dentro de la semana.
+    - ``real``: cobertura 50 %, quien la tiene impaga el doble (efecto del caso).
+    """
+    rng = np.random.default_rng(seed)
+    n_week = 2000
+    rows = []
+    for w in range(60):
+        base_rate = 0.06 if w < 40 else 0.03
+        real = rng.random(n_week) < 0.5
+        y = rng.random(n_week) < np.where(real, base_rate * 1.5, base_rate * 0.75)
+        cov_clock = 0.2 + 0.6 * w / 59
+        rows.append(
+            pl.DataFrame(
+                {
+                    "WEEK_NUM": w,
+                    "target": y.astype(int),
+                    "appear": np.where(w >= 40, rng.normal(size=n_week), np.nan),
+                    "clock": np.where(rng.random(n_week) < cov_clock, 1.0, np.nan),
+                    "real": np.where(real, 1.0, np.nan),
+                }
+            )
+        )
+    return pl.concat(rows).with_columns(pl.col("appear", "clock", "real").fill_nan(None))
+
+
+def test_availability_effect_separates_case_signal_from_calendar():
+    df = _availability_frame()
+    out = tm.availability_effect(df, ["appear", "clock", "real"], "WEEK_NUM", "target", range(60))
+    res = {r["feature"]: r for r in out.iter_rows(named=True)}
+    assert res["appear"]["appears"] and res["appear"]["onset_week"] == 40
+    assert not res["real"]["appears"] and not res["clock"]["appears"]
+    # clock: protector en marginal (aparece cuando baja el impago), nulo dentro de la semana
+    assert res["clock"]["log_or_marginal"] < -2 * res["clock"]["log_or_marginal_se"]
+    assert abs(res["clock"]["log_or_within"]) < 2 * res["clock"]["log_or_within_se"]
+    # real: el efecto (log 2 ≈ 0,69) se mantiene dentro de la semana
+    assert res["real"]["log_or_within"] == pytest.approx(np.log(2), abs=0.12)
+    assert res["real"]["retention"] > 0.8
+    assert res["real"]["overlap_weeks"] == 60
+
+
+def test_calendar_trend_detects_clock_features():
+    rng = np.random.default_rng(1)
+    w = np.repeat(np.arange(40), 200)
+    df = pl.DataFrame(
+        {
+            "WEEK_NUM": w,
+            "campaign_days": 100 + 7 * w + rng.normal(0, 5, len(w)),  # días desde fecha fija
+            "age_days": rng.normal(12000, 3000, len(w)),
+        }
+    )
+    out = tm.calendar_trend(df, ["campaign_days", "age_days"], "WEEK_NUM", range(40))
+    rho = dict(out.iter_rows())
+    assert rho["campaign_days"] > 0.95 and abs(rho["age_days"]) < 0.5
+
+
+def test_stability_table_reports_sign_stability():
+    weekly = pl.DataFrame(
+        {
+            "feature": ["a"] * 4 + ["b"] * 4,
+            "week": [0, 1, 2, 3] * 2,
+            "gini_oriented": [0.1, 0.2, 0.1, 0.2, 0.05, -0.05, 0.05, -0.05],
+            "coverage": 1.0,
+        }
+    )
+    psi = pl.DataFrame({"feature": ["a", "b"] * 4, "week": [0, 0, 1, 1, 2, 2, 3, 3], "psi": 0.0})
+    out = tm.feature_stability_table(weekly, psi, None, [0, 1, 2, 3])
+    share = dict(out.select("feature", "gini_pos_share").iter_rows())
+    assert share == {"a": 1.0, "b": 0.5}
+
+
+def test_onset_counts_a_short_run_that_reaches_the_end():
+    """Fuente que solo existe en las 3 últimas semanas (como contractssum en desarrollo)."""
+    rows = []
+    for w in range(30):
+        present = w >= 27
+        rows.append(pl.DataFrame({"WEEK_NUM": [w] * 100, "target": [0] * 95 + [1] * 5,
+                                  "x": [1.0 if present else None] * 100}))  # fmt: skip
+    df = pl.concat(rows, how="vertical_relaxed")
+    out = tm.availability_effect(df, ["x"], "WEEK_NUM", "target", range(30))
+    assert out["onset_week"].to_list() == [27] and out["appears"].to_list() == [True]
+
+
+def test_stability_lag_action_review_or_drop():
+    weekly = pl.DataFrame(
+        {"feature": "a", "week": [0, 1, 2, 3], "gini_oriented": 0.2, "coverage": 1.0}
+    )
+    psi = pl.DataFrame({"feature": "a", "week": [0, 1, 2, 3], "psi": 0.0})
+    lag = pl.DataFrame({"feature": ["a"], "lag_corr": [0.5], "lag_suspect": [True]})
+    flags = {
+        a: tm.feature_stability_table(weekly, psi, lag, [0, 1, 2, 3], lag_action=a)["flag"][0]
+        for a in ("drop", "review")
+    }
+    assert flags == {"drop": "drop", "review": "review"}
