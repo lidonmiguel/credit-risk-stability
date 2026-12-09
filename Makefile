@@ -1,4 +1,4 @@
-.PHONY: install data features train evaluate drift serve test lint format clean
+.PHONY: install data eda features train evaluate drift serve test lint format clean
 
 MODEL ?= lgbm
 CONFIG ?= configs/base.yaml
@@ -9,6 +9,12 @@ install:
 
 data:
 	credit-risk download
+
+# EDA reproducible: ejecuta los notebooks desde cero y deja la versión con salidas en
+# reports/notebooks/ (HTML, ignorado por git; en git los notebooks van sin salidas)
+EDA_NOTEBOOKS ?= notebooks/01_eda.ipynb notebooks/02_temporal_drift.ipynb
+eda:
+	python -m nbconvert --to html --execute --ExecutePreprocessor.timeout=3600 		--output-dir reports/notebooks $(EDA_NOTEBOOKS)
 
 features:
 	credit-risk features --config $(CONFIG)

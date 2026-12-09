@@ -16,6 +16,8 @@ mlartifacts/
 *.joblib
 *.parquet
 submission*.csv
+# salida de `make eda` (notebooks ejecutados con salidas)
+reports/notebooks/
 
 # Python
 __pycache__/
