@@ -8,6 +8,7 @@ import polars as pl
 import pytest
 
 from credit_risk.config import DataCfg, DropRowsRule, LeakageCfg, NullIfAfterRule
+from credit_risk.data.aggregate import build_case_table
 from credit_risk.data.leakage import (
     SENTINEL_SUFFIX,
     apply_policies,
@@ -286,3 +287,62 @@ def test_wilson_interval_known_values():
     lo, hi = wilson_interval(np.array([5, 0]), np.array([10, 10]))
     np.testing.assert_allclose(lo, [0.2366, 0.0], atol=1e-4)
     np.testing.assert_allclose(hi, [0.7634, 0.2775], atol=1e-4)
+
+
+# --------------------------------------------------------- descarte de filas (a_2, Hacienda)
+def _drop_policy(mode="strict", **rules) -> LeakageCfg:
+    return LeakageCfg(mode=mode, drop_rows_after=rules)
+
+
+@pytest.fixture
+def payments():
+    # decisión 2020-06; fila 0: activo previo; 1: activo posterior; 2: cerrado posterior;
+    # 3: sin meses informados (se conserva); caso 2: todo previo
+    return pl.LazyFrame(
+        {
+            "case_id": [1, 1, 1, 1, 2],
+            "num_group1": [0, 0, 1, 1, 0],
+            "num_group2": [0, 1, 0, 1, 0],
+            "ya": [2020.0, 2020.0, None, None, 2019.0],
+            "ma": [5.0, 7.0, None, None, 1.0],
+            "yc": [None, None, 2021.0, None, 2018.0],
+            "mc": [None, None, 1.0, None, 3.0],
+            "dpd": [0.0, 30.0, 5.0, None, 0.0],
+        }
+    )
+
+
+def test_strict_drops_post_decision_payment_rows(payments, base):
+    rule = DropRowsRule(triggers_ym=[("ya", "ma"), ("yc", "mc")])
+    pol = _drop_policy(credit_bureau_a_2=rule)
+    out = apply_policy(payments, base, "credit_bureau_a_2", pol).collect()
+    assert sorted(out.select("case_id", "num_group1", "num_group2").rows()) == [
+        (1, 0, 0),
+        (1, 1, 1),
+        (2, 0, 0),
+    ]
+    # los recuentos de agregación ya no ven los meses futuros
+    agg = build_case_table(base, {"pmts": apply_policy(payments, base, "credit_bureau_a_2", pol)})
+    assert agg.collect().sort("case_id")["pmts_n_records"].to_list() == [2, 1]
+
+    comp = pol.model_copy(update={"mode": "competition"})
+    assert apply_policy(payments, base, "credit_bureau_a_2", comp).collect().height == 5
+
+
+def test_tax_rows_filtered_by_their_own_event_date(base):
+    tax = pl.LazyFrame(
+        {
+            "case_id": [1, 1, 2],
+            "num_group1": [0, 1, 0],
+            "deduction_1D": [D(2020, 6, 1), D(2020, 6, 20), None],
+            "amount_2A": [100.0, 200.0, 300.0],
+        }
+    )
+    pol = _drop_policy(tax_registry_b_1=DropRowsRule(date_col="deduction_1D"))
+    out = apply_policy(tax, base, "tax_registry_b_1", pol).collect().sort("case_id")
+    assert out["amount_2A"].to_list() == [100.0, 300.0]
+
+
+def test_drop_rule_requires_a_trigger():
+    with pytest.raises(ValueError, match="date_col o triggers_ym"):
+        DropRowsRule(children=["x"])

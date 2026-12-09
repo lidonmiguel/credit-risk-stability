@@ -53,7 +53,6 @@ leakage:
     - lastupdate_1112D
     - lastupdate_388D
     - lastupdate_260D
-    - processingdate_168D
   # Futuras por definición y conocidas al decidir (plazo restante)
   contractual_dates:
     - dateofcredend_289D
@@ -78,11 +77,23 @@ leakage:
     credit_bureau_a_2:
       - [pmts_year_1139T, pmts_month_158T]
       - [pmts_year_507T, pmts_month_706T]
-  # strict: solicitudes previas creadas después de esta decisión (y sus filas depth 2)
+  # strict: filas que se DESCARTAN (no se anulan) si algún disparador es posterior a la
+  # decisión: contarlas en agregados (n_records, nº de pagos…) ya sería información futura.
   drop_rows_after:
-    applprev_1:
+    applprev_1:              # solicitudes previas creadas después (y sus filas depth 2)
       date_col: creationdate_885D
       children: [applprev_2]
+    credit_bureau_a_2:       # meses de pago posteriores (activo o cerrado)
+      triggers_ym:
+        - [pmts_year_1139T, pmts_month_158T]
+        - [pmts_year_507T, pmts_month_706T]
+    # Hacienda: la fecha de respuesta (+14 fija) es sello de extracción; el contenido se
+    # filtra por su propia fecha de evento. tax_registry_a_1 no tiene ninguna (solo
+    # recorddate, siempre a +14): se conserva bajo supuesto → ablación en semana 3 (ADR-005)
+    tax_registry_b_1:
+      date_col: deductiondate_4917603D
+    tax_registry_c_1:
+      date_col: processingdate_168D
   # strict: el test de recencia muestra señal en el estado de esas filas → se anula
   null_if_after:
     credit_bureau_a_1:
@@ -105,11 +116,6 @@ leakage:
           - debtoutstand_525A
           - numberofoutstandinstls_59L
           - contractst_545M
-    credit_bureau_a_2:
-      - triggers_ym: [[pmts_year_1139T, pmts_month_158T]]      # pagos de contrato activo
-        columns: [pmts_dpd_1073P, pmts_overdue_1140A]
-      - triggers_ym: [[pmts_year_507T, pmts_month_706T]]       # pagos de contrato cerrado
-        columns: [pmts_dpd_303P, pmts_overdue_1152A]
 
 split:
   # Validación temporal: entrenar en semanas antiguas, validar en las siguientes
@@ -122,6 +128,14 @@ features:
   max_missing_rate: 0.95
   min_iv: 0.02
   drop_high_psi: 0.25   # descarta variables inestables entre periodos
+  stability:            # flag keep/review/drop de reports/feature_stability.csv (02_temporal_drift)
+    reference_weeks: 20       # referencia del PSI: primeras 20 semanas de desarrollo
+    psi_review: 0.10
+    psi_drop: 0.25
+    min_gini: 0.01            # Gini univariante medio orientado
+    max_relative_decay: 0.5   # caída del Gini en el periodo / Gini medio
+    coverage_tol: 0.20        # PSI explicado por cambio de cobertura → review, no drop
+    last_weeks: 10            # cobertura "actual" = últimas 10 semanas de desarrollo
 
 monitoring:
   psi_bins: 10

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 class Paths(BaseModel):
@@ -34,17 +34,47 @@ class SplitCfg(BaseModel):
     holdout_weeks: int = 15
 
 
+class StabilityCfg(BaseModel):
+    """Reglas de estabilidad por variable (02_temporal_drift, reports/feature_stability.csv)."""
+
+    reference_weeks: int = 20  # primeras N semanas de desarrollo = referencia del PSI
+    psi_review: float = 0.10
+    psi_drop: float = 0.25
+    min_gini: float = 0.01  # Gini univariante medio (orientado) mínimo
+    max_relative_decay: float = 0.5  # caída del Gini a lo largo del periodo / Gini medio
+    coverage_tol: float = 0.20  # cambio de cobertura referencia → últimas semanas
+    last_weeks: int = 10  # semanas finales del desarrollo para medir la cobertura actual
+
+
 class FeaturesCfg(BaseModel):
     max_missing_rate: float = 0.95
     min_iv: float = 0.02
     drop_high_psi: float = 0.25
+    stability: StabilityCfg = StabilityCfg()
 
 
 class DropRowsRule(BaseModel):
-    """strict: descarta las filas cuya ``date_col`` es posterior a la decisión (y sus hijas)."""
+    """strict: descarta las filas con algún disparador posterior a la decisión (y sus hijas).
 
-    date_col: str
+    Disparadores: una columna fecha (``date_col``) y/o pares año/mes (``triggers_ym``).
+    Se descarta la fila (no se anula) cuando contarla ya sería información del futuro.
+    """
+
+    date_col: str | None = None
+    triggers_ym: list[tuple[str, str]] = []
     children: list[str] = []  # tablas depth 2 colgadas de (case_id, num_group1)
+
+    @model_validator(mode="after")
+    def _has_trigger(self) -> DropRowsRule:
+        if self.date_col is None and not self.triggers_ym:
+            raise ValueError("drop_rows_after necesita date_col o triggers_ym")
+        return self
+
+    def columns(self) -> list[str]:
+        return [
+            *([self.date_col] if self.date_col else []),
+            *(c for p in self.triggers_ym for c in p),
+        ]
 
 
 class NullIfAfterRule(BaseModel):

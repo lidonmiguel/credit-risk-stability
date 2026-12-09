@@ -18,7 +18,7 @@ from collections.abc import Mapping
 
 import polars as pl
 
-from credit_risk.config import LeakageCfg
+from credit_risk.config import DropRowsRule, LeakageCfg
 
 SENTINEL_SUFFIX = "_is_sentinel"
 
@@ -55,8 +55,7 @@ def validate_policy(policy: LeakageCfg, schema: Mapping[str, Mapping[str, pl.Dat
     for table, pairs in policy.year_month_dates.items():
         missing += [f"{table}.{c}" for p in pairs for c in p if c not in schema.get(table, {})]
     for table, rule in policy.drop_rows_after.items():
-        if rule.date_col not in schema.get(table, {}):
-            missing.append(f"{table}.{rule.date_col}")
+        missing += [f"{table}.{c}" for c in rule.columns() if c not in schema.get(table, {})]
         missing += [f"tabla {t}" for t in rule.children if t not in schema]
     for table, rules in policy.null_if_after.items():
         for r in rules:
@@ -95,6 +94,13 @@ def sentinel_flag_columns(
 
 
 # --------------------------------------------------------------------------- política
+def _rule_after(rule: DropRowsRule, date_col: str) -> pl.Expr:
+    """True si algún disparador de la regla es posterior a la decisión (nulos = no)."""
+    conds = [pl.col(rule.date_col) > pl.col(date_col)] if rule.date_col else []
+    conds += [_ym_index(y, m) > _decision_month(date_col) for y, m in rule.triggers_ym]
+    return pl.any_horizontal(conds).fill_null(False)
+
+
 def apply_policy(
     lf: pl.LazyFrame,
     base: pl.LazyFrame,
@@ -145,7 +151,7 @@ def apply_policy(
     if policy.mode == "strict":
         rule = policy.drop_rows_after.get(table)
         if rule is not None:
-            lf = lf.filter(pl.col(rule.date_col).is_null() | (pl.col(rule.date_col) <= dd))
+            lf = lf.filter(~_rule_after(rule, date_col))
         for r in policy.null_if_after.get(table, []):
             conds = [pl.col(t) > dd for t in r.triggers]
             conds += [_ym_index(y, m) > _decision_month(date_col) for y, m in r.triggers_ym]
@@ -172,15 +178,15 @@ def apply_policy(
 def dropped_parent_keys(
     parent: pl.LazyFrame,
     base: pl.LazyFrame,
-    date_col_rule: str,
+    rule: DropRowsRule,
     id_col: str = "case_id",
     date_col: str = "date_decision",
 ) -> pl.LazyFrame:
     """Claves (case_id, num_group1) de las filas padre que ``strict`` descarta."""
     return (
-        parent.select(id_col, "num_group1", date_col_rule)
+        parent.select(id_col, "num_group1", *rule.columns())
         .join(base.select(id_col, date_col), on=id_col, how="inner")
-        .filter(pl.col(date_col_rule) > pl.col(date_col))
+        .filter(_rule_after(rule, date_col))
         .select(id_col, "num_group1")
         .unique()
     )
@@ -200,7 +206,7 @@ def apply_policies(
     if policy.mode == "strict":
         for parent, rule in policy.drop_rows_after.items():
             if parent in tables:
-                keys = dropped_parent_keys(tables[parent], base, rule.date_col, id_col, date_col)
+                keys = dropped_parent_keys(tables[parent], base, rule, id_col, date_col)
                 for child in rule.children:
                     drop_keys[child] = keys
     return {
