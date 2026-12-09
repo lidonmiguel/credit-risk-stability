@@ -9,17 +9,34 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        include:
+          # Versiones fijadas: las mismas que el entorno de desarrollo (requirements/ci-py312.txt,
+          # generado con `uv pip compile` para Linux y restringido a las versiones locales).
+          - python-version: "3.12"
+            deps: pinned
+          # Compatibilidad: requires-python >= 3.11, con las últimas versiones que lo admiten.
+          - python-version: "3.11"
+            deps: latest
+    name: test (py${{ matrix.python-version }}, ${{ matrix.deps }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - name: Install
-        run: pip install -e ".[dev]"
+      - name: Install (pinned)
+        if: matrix.deps == 'pinned'
+        run: |
+          pip install -r requirements/ci-py312.txt
+          pip install --no-deps -e .
+      - name: Install (latest)
+        if: matrix.deps == 'latest'
+        run: pip install -e ".[dev,tracking,viz]"
       - name: Lint
-        run: ruff check src tests
+        run: |
+          ruff check src tests notebooks
+          ruff format --check src tests notebooks
       - name: Tests
         run: pytest --cov=credit_risk --cov-report=xml
