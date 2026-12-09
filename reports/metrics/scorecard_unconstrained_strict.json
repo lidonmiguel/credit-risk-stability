@@ -1,0 +1,645 @@
+{
+  "run_name": "scorecard_unconstrained_strict",
+  "model": "scorecard_unconstrained",
+  "leakage_mode": "strict",
+  "final_model": {
+    "train_weeks": "10-66",
+    "n_estimators": null
+  },
+  "calibration": {
+    "method": "sigmoid",
+    "weeks": [
+      69,
+      76
+    ],
+    "params": {
+      "intercept": -0.18025005699507568,
+      "slope": 1.0734512100513025
+    }
+  },
+  "metrics": {
+    "oof_stability": 0.4576463947262552,
+    "oof_mean_gini": 0.4815558506553205,
+    "oof_slope": 0.00043326789031283695,
+    "oof_resid_std": 0.04781891185813069,
+    "oof_n_weeks": 50.0,
+    "oof_auc": 0.7369671789119461,
+    "oof_ks": 0.3475292894171818,
+    "fold_auc_mean": 0.7407440849218283,
+    "fold_auc_sd": 0.011935720314298718,
+    "oot_stability": 0.4956316227717909,
+    "oot_mean_gini": 0.5186257006701994,
+    "oot_slope": 0.005121302128811845,
+    "oot_resid_std": 0.04598815579681701,
+    "oot_n_weeks": 15.0,
+    "oot_auc": 0.7659787440363988,
+    "oot_ks": 0.4008173586952431,
+    "oot_raw_ece": 0.013001575236152283,
+    "oot_raw_oe": 0.6220324715915133,
+    "oot_ece": 0.0030431048842715974,
+    "oot_oe": 0.9005156538968254,
+    "calwin_raw_ece": 0.010493436036009725,
+    "calwin_raw_oe": 0.6891996754926285,
+    "calwin_ece": 0.0019190538152843199,
+    "calwin_oe": 1.000657008001826,
+    "n_features": 186.0,
+    "train_from_week": 10.0,
+    "n_dev": 1206979.0,
+    "n_final": 1138667.0,
+    "n_oot": 159461.0,
+    "n_calibration": 66053.0,
+    "n_model_features": 25.0
+  },
+  "folds": [
+    {
+      "fold": 0,
+      "train_weeks": "10-24",
+      "valid_weeks": "27-36",
+      "n_train": 261387,
+      "n_valid": 226107,
+      "valid_auc": 0.7457786832504436,
+      "valid_mean_gini": 0.49052910811885575,
+      "n_model_features": 25
+    },
+    {
+      "fold": 1,
+      "train_weeks": "10-34",
+      "valid_weeks": "37-46",
+      "n_train": 480910,
+      "n_valid": 229555,
+      "valid_auc": 0.739163372435411,
+      "valid_mean_gini": 0.4788840692726704,
+      "n_model_features": 25
+    },
+    {
+      "fold": 2,
+      "train_weeks": "10-44",
+      "valid_weeks": "47-56",
+      "n_train": 707168,
+      "n_valid": 246747,
+      "valid_auc": 0.7266522527047008,
+      "valid_mean_gini": 0.4516961012874779,
+      "n_model_features": 25
+    },
+    {
+      "fold": 3,
+      "train_weeks": "10-54",
+      "valid_weeks": "57-66",
+      "n_train": 969551,
+      "n_valid": 133506,
+      "valid_auc": 0.7314121438368489,
+      "valid_mean_gini": 0.4543352903956988,
+      "n_model_features": 25
+    },
+    {
+      "fold": 4,
+      "train_weeks": "10-64",
+      "valid_weeks": "67-76",
+      "n_train": 1132131,
+      "n_valid": 68312,
+      "valid_auc": 0.7607139723817367,
+      "valid_mean_gini": 0.5323346842018999,
+      "n_model_features": 25
+    }
+  ],
+  "weekly_gini_oot": {
+    "77": 0.4758905079433531,
+    "78": 0.5512431104720825,
+    "79": 0.5257116669497763,
+    "80": 0.4497469800848841,
+    "81": 0.4659339143418211,
+    "82": 0.4530138142818707,
+    "83": 0.44737555715984056,
+    "84": 0.5149614238120288,
+    "85": 0.5695472846781615,
+    "86": 0.6211011100736203,
+    "87": 0.5775389339767494,
+    "88": 0.5429704858602,
+    "89": 0.5286522573247732,
+    "90": 0.49799078013636766,
+    "91": 0.557707682957461
+  },
+  "feature_list": {
+    "path": "artifacts/features_strict_scorecard.json",
+    "sha256": "06bab600ccf77416f7035a77e01cc8fa2f067521885c0e35fecf74949dc4a7d5"
+  },
+  "coefficients": [
+    {
+      "feature": "credit_bureau_a_1_dpdmaxdateyear_596T_months_mean",
+      "coef": -0.7425530001262872,
+      "iv": 0.19829460937789972
+    },
+    {
+      "feature": "numrejects9m_859L",
+      "coef": -0.5653429463556195,
+      "iv": 0.13385465582781939
+    },
+    {
+      "feature": "numinstlswithdpd5_4187116L",
+      "coef": 0.37371853811518685,
+      "iv": 0.1915753885467924
+    },
+    {
+      "feature": "pctinstlsallpaidearl3d_427L",
+      "coef": -0.36133267346775827,
+      "iv": 0.21969415427352182
+    },
+    {
+      "feature": "credit_bureau_a_1_numberofoverdueinstlmax_1039L_mean",
+      "coef": -0.35271197671688737,
+      "iv": 0.21261622883641831
+    },
+    {
+      "feature": "avgdpdtolclosure24_3658938P",
+      "coef": -0.3464884143052621,
+      "iv": 0.3053765923001544
+    },
+    {
+      "feature": "applprev_1_rejectreason_755M_nunique",
+      "coef": -0.30545473135822687,
+      "iv": 0.12993550197900056
+    },
+    {
+      "feature": "applprev_1_maxdpdtolerance_577P_min",
+      "coef": -0.3016074134997709,
+      "iv": 0.13922400395368836
+    },
+    {
+      "feature": "credit_bureau_a_1_numberofoverdueinstlmax_1039L_min",
+      "coef": -0.26823913465154203,
+      "iv": 0.13130858530563944
+    },
+    {
+      "feature": "credit_bureau_a_2_active_pmts_dpd_1073P_pos_share_mean",
+      "coef": -0.25738973850845254,
+      "iv": 0.29274650848629263
+    },
+    {
+      "feature": "daysoverduetolerancedd_3976961L",
+      "coef": -0.20984548287282245,
+      "iv": 0.22597953798996967
+    },
+    {
+      "feature": "numinstlswithdpd10_728L",
+      "coef": -0.17791000846977567,
+      "iv": 0.20529351564306814
+    },
+    {
+      "feature": "pctinstlsallpaidlate1d_3546856L",
+      "coef": 0.16054393427632235,
+      "iv": 0.27914818545300907
+    },
+    {
+      "feature": "maxdbddpdtollast12m_3658940P",
+      "coef": -0.1562408887890728,
+      "iv": 0.21676631038030236
+    },
+    {
+      "feature": "credit_bureau_a_1_dpdmax_139P_min",
+      "coef": 0.14127319845069564,
+      "iv": 0.14466754620774883
+    },
+    {
+      "feature": "credit_bureau_a_2_active_pmts_dpd_1073P_last_pos_mean",
+      "coef": -0.13049728159860213,
+      "iv": 0.1340480110275219
+    },
+    {
+      "feature": "pctinstlsallpaidlat10d_839L",
+      "coef": -0.12686700078024252,
+      "iv": 0.2063182964959246
+    },
+    {
+      "feature": "avgdbddpdlast24m_3658932P",
+      "coef": -0.0702819289849304,
+      "iv": 0.2230140740016187
+    },
+    {
+      "feature": "maxdpdlast24m_143P",
+      "coef": 0.06860475324081781,
+      "iv": 0.21953974911684712
+    },
+    {
+      "feature": "maxdpdlast6m_474P",
+      "coef": -0.0593645030835796,
+      "iv": 0.15228659684391538
+    },
+    {
+      "feature": "maxdbddpdtollast6m_4187119P",
+      "coef": -0.050156501001336555,
+      "iv": 0.13961099314231554
+    },
+    {
+      "feature": "pctinstlsallpaidlate4d_3546849L",
+      "coef": -0.04507056751051161,
+      "iv": 0.24834103330033808
+    },
+    {
+      "feature": "maxdpdlast12m_727P",
+      "coef": -0.030403544631989673,
+      "iv": 0.19992068727606732
+    },
+    {
+      "feature": "maxdpdfrom6mto36m_3546853P",
+      "coef": 0.024994017865531206,
+      "iv": 0.17038851512683628
+    },
+    {
+      "feature": "avgmaxdpdlast9m_3716943P",
+      "coef": -0.019880907795437396,
+      "iv": 0.15008378726259267
+    }
+  ],
+  "selection": [
+    {
+      "feature": "person_1_persontype_792L_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_numberofinstls_320L_min",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "thirdquarter_1082L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "cntincpaycont9m_3716944L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "totalsettled_863A",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "person_1_persontype_792L_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "person_1_persontype_1072L_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "lastapprcredamount_781A",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_totaldebtoverduevalue_178A_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "maxinstallast24m_3658928A",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_credacc_transactions_402L_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_credacc_transactions_402L_min",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_dateofcredend_289D_days_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "maininc_215A",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_credacc_minhisbal_90A_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_outstandingdebt_522A_min",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "maxdbddpdlast1m_3658939P",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_dateofcredend_289D_days_min",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_overdueamount_659A_min",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "homephncnt_628L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_employedfrom_700D_days_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_monthlyinstlamount_332A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_overdueamount_659A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "person_1_empl_employedfrom_271D_days_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_numberofoverdueinstlmaxdat_641D_days_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_overdueamountmax2date_1142D_days_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "avginstallast24m_3658937A",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applicationscnt_464L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_prolongationcount_599L_min",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "clientscnt_887L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "numactiverelcontr_750L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_annualeffectiverate_63L_max",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_annualeffectiverate_63L_min",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "avgoutstandbalancel6m_4187114A",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_byoccupationinc_3656910L_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_residualamount_856A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_numberofinstls_320L_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_totalamount_996A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_dtlastpmtallstes_3545839D_days_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "riskassesment_940T",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_credlmt_935A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_instlamount_768A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_credacc_actualbalance_314A_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_dateactivated_425D_days_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_byoccupationinc_3656910L_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_2_active_collaterals_typeofguarante_669M_nunique_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_2_active_collater_valueofguarantee_1124L_max_mean",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "deposit_1_amount_416A_sum",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "deposit_1_n_records",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_annualeffectiverate_63L_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_totaloutstanddebtvalue_39A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "posfstqpd30lastmonth_3976962P",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_numberofoutstandinstls_59L_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "credit_bureau_a_1_outstandingamount_362A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "applprev_1_credacc_actualbalance_314A_std",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "clientscnt6m_3712949L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "downpmt_116A",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "clientscnt_1130L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "numactivecredschannel_414L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "clientscnt_1022L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "clientscnt12m_3712952L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "clientscnt_533L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "numnotactivated_1143L",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "person_1_familystate_447L_nunique",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    },
+    {
+      "feature": "person_1_empl_industry_691L_nunique",
+      "step": "iv",
+      "reason": "IV < 0.02",
+      "selected": false
+    }
+  ]
+}
