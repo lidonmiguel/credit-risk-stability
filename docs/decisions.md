@@ -134,6 +134,28 @@ demuestra criterio, no solo código.
     ganancia viene de `a_1` y además se concentra en semanas concretas, se excluye. El supuesto
     queda recogido en `docs/model_card.md` (Limitaciones).
   - **Pérdida colateral en `credit_bureau_a_2`:** resuelta con el punto 7 (2026-12-09).
+  - **Protocolo de ablación de la semana 3** (fijado el 2026-12-09, **antes** de ver resultados):
+    - **Qué mide:** la ablación mide el **coste** de quitar una variable o bloque, no la fuga. Una
+      variable con fuga también "funciona" en el OOT, porque el OOT tiene la misma estructura de
+      extracción. Por eso una ganancia en el OOT no absuelve a una sospechosa.
+    - **Métrica:** la métrica oficial (`gini_stability`) en el OOT, con la misma validación,
+      semilla y lista de variables salvo el bloque ablacionado. Coste = estabilidad con el bloque
+      − estabilidad sin él.
+    - **Regla de decisión:**
+      - Coste < 0,005 → el bloque queda **fuera del champion**: no compensa el riesgo.
+      - Coste ≥ 0,005 → **champion sin el bloque** (`strict`) y **challenger con él**. El
+        challenger se documenta en el model card como riesgo de modelo material, con la diferencia
+        cuantificada (Gini medio, pendiente y estabilidad).
+    - **Bloques:**
+      1. las sospechosas de fuga por desfase (`review`/`fuga?`, ADR-006), empezando por
+         `firstquarter_103L`;
+      2. `tax_registry_*`, y `tax_registry_a_1` por separado;
+      3. `train_from_week` = 0 sin el bloque `*_4187*` frente a `train_from_week` = 10 con él. Mide
+         si 10 semanas más de historia valen más que el bloque de comportamiento de pago;
+      4. `strict` frente a `competition`, solo como referencia: `competition` nunca es champion.
+    - **Umbrales que no se tocan a posteriori:** la ventana mínima de 62 semanas (R4, ADR-006) se
+      mantiene. El bloque `for*` de `static_cb_0`, con 61 semanas, queda fuera y no se recupera
+      ajustando el umbral después de ver resultados.
   - **Pendiente, sin bloquear: validación adversarial solo de valores.** La adversarial de
     `02_temporal_drift` §d (AUC 0,98–0,996) mezcla dos señales: qué fuentes están informadas
     (cobertura) y qué valores toman. Versión propuesta: nulos → indicadores aparte; para cada

@@ -30,7 +30,36 @@ stability   = mean(gini_w) + 88 · min(0, a) − 0.5 · std(residuos)
 
 Implementada y testeada en [`src/credit_risk/evaluation/metrics.py`](src/credit_risk/evaluation/metrics.py).
 
-## 3. Arquitectura
+## 3. Metodología
+
+- **Validación temporal:** el desarrollo abarca las semanas 0–76 y el out-of-time las 77–91. Los
+  folds son expansivos, con embargo (ADR-001). El OOT no interviene en ninguna decisión:
+  selección, umbrales ni calibración.
+- **Política anti-fuga `strict`:** cada registro de las tablas de profundidad se filtra por su
+  propia fecha de evento frente a `date_decision`. `credit_bureau_a_2` se separa en registros de
+  contratos activos y cerrados (ADR-005).
+- **Selección por estabilidad (ADR-006):** reglas R0–R7, calculadas solo con el desarrollo. Cubren
+  los proxies del calendario, la deriva de valores, la señal según el tipo de modelo, el efecto de
+  la cobertura dentro de la semana y la redundancia. El resultado es un artefacto versionado,
+  `artifacts/features_{modo}_{modelo}.json`.
+- **Calibración:** se ajusta en las semanas 69–76 del desarrollo, ya con la tasa de impago
+  post-COVID. La métrica oficial solo depende del orden; la calibración importa para el uso de la
+  PD.
+- **Validación fallida: detector de fuga por desfase de extracción.** El desfase entre la decisión
+  y la extracción del buró sigue dos rampas anuales, con el reinicio en la semana 54. La prueba
+  compara el salto de cada variable en ese reinicio con **34 cortes placebo**, y se validó antes de
+  usarla:
+  - **Control positivo:** en modo `competition` (que sí ve el futuro), ningún control del buró
+    salta. La prueba no tiene potencia.
+  - **Controles negativos:** 3 de 7 variables de la propia solicitud, que no pueden contener
+    futuro, superan el umbral. La prueba no tiene especificidad, porque el reinicio coincide con
+    el cambio de año.
+
+  → **El detector no se usa para decidir.** Sus sospechosas solo se marcan para revisión, y
+  pasan por la ablación de la semana 3 con un protocolo fijado de antemano (ADR-005). La defensa
+  frente a la fuga es la política `strict`, que actúa sobre las fechas.
+
+## 4. Arquitectura
 
 ```
  raw parquet (depth 0/1/2)
@@ -58,7 +87,7 @@ Implementada y testeada en [`src/credit_risk/evaluation/metrics.py`](src/credit_
                      serving/api.py  (FastAPI · /score · /health)
 ```
 
-## 4. Estructura del repositorio
+## 5. Estructura del repositorio
 
 ```
 credit-risk-stability/
@@ -80,7 +109,7 @@ credit-risk-stability/
 └── .github/workflows/       # CI: lint + tests
 ```
 
-## 5. Quickstart
+## 6. Quickstart
 
 ```bash
 # 1. Entorno
@@ -102,7 +131,7 @@ make drift
 make serve                    # http://localhost:8000/docs
 ```
 
-## 6. Resultados
+## 7. Resultados
 
 | Modelo | AUC valid | Gini estabilidad (valid) | Private LB | ECE | Notas |
 |---|---|---|---|---|---|
@@ -114,7 +143,7 @@ make serve                    # http://localhost:8000/docs
 > Rellena esta tabla a medida que avances. Incluye siempre la **puntuación en el leaderboard privado**
 > (envío tardío) para dar una referencia objetiva.
 
-## 7. Plan de trabajo (6 semanas)
+## 8. Plan de trabajo (6 semanas)
 
 | Semana | Entregable |
 |---|---|
@@ -125,13 +154,13 @@ make serve                    # http://localhost:8000/docs
 | 5 | Monitorización PSI/CSI, simulación champion/challenger, envío tardío a Kaggle |
 | 6 | API + Docker, model card, informe de validación, pulido del README |
 
-## 8. Documentación
+## 9. Documentación
 
 - [Model card](docs/model_card.md)
 - [Informe de validación](docs/validation_report.md)
 - [Registro de decisiones](docs/decisions.md)
 
-## 9. Licencia y datos
+## 10. Licencia y datos
 
 Código bajo licencia MIT. Los datos pertenecen a Home Credit y se rigen por las
 [reglas de la competición](https://www.kaggle.com/competitions/home-credit-credit-risk-model-stability/rules);
