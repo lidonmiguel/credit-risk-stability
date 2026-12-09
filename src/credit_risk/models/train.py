@@ -241,7 +241,7 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
         )
     out = Path(cfg.paths.reports) / "metrics" / f"{run_name}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8")
 
     mlflow, run = _mlflow_run(cfg, run_name)
     with run:
