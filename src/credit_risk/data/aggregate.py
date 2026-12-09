@@ -236,6 +236,15 @@ def aggregate_table(
     return out.with_columns(pl.col(floats).cast(pl.Float32)) if floats else out
 
 
+def count_columns(name: str, columns: Sequence[str]) -> list[str]:
+    """Recuentos de una tabla agregada: nº de registros, de contratos y de contratos con
+    incidencia. Son los únicos agregados con un valor natural (0) cuando no hay registros."""
+    exact = {n_records_col(name), f"{name}_n_groups"}
+    return [
+        c for c in columns if c in exact or (c.startswith(name) and c.endswith("_n_groups_pos"))
+    ]
+
+
 def build_case_table(
     base: pl.LazyFrame,
     depth_tables: dict[str, pl.LazyFrame],
@@ -243,18 +252,38 @@ def build_case_table(
     static_tables: dict[str, pl.LazyFrame] | None = None,
     two_level: Mapping[str, object] | None = None,
     missing_codes: Sequence[str] = (),
+    source_ids: Mapping[str, pl.LazyFrame] | None = None,
 ) -> pl.LazyFrame:
     """Une la tabla base con las tablas estáticas (1:1) y las agregadas (depth 1/2).
 
-    Un caso sin registros en una fuente tiene todas sus agregadas nulas, recuentos incluidos.
+    Recuentos de un caso sin filas en la tabla agregada:
+
+    - **nulo** si el caso no aparece en la tabla **física** de origen: no se distingue "sin
+      historial" de "la fuente no estaba disponible" (p. ej. el historial cerrado de
+      credit_bureau_a_2 no existe antes de la semana 21);
+    - **0** si aparece en ella pero el subconjunto queda vacío: otro tipo de registro (activos
+      frente a cerrados) o filas descartadas por la política ``strict``. La fuente se consultó y
+      no tiene registros de ese tipo.
+
+    ``source_ids``: tabla (lógica) → ``case_id`` presentes en su tabla física antes de la
+    política. Sin él, todos los recuentos ausentes quedan nulos. El resto de agregados
+    (medias, máximos...) son siempre nulos sin registros.
     """
     df = join_static_tables(base, static_tables or {}, id_col)
+    source_ids = source_ids or {}
     for name, tbl in depth_tables.items():
         agg = aggregate_table(tbl, name, id_col, two_level, missing_codes)
         df = df.join(agg, on=id_col, how="left")
-        # Sin registros en la fuente, los recuentos quedan NULOS, no 0: en los datos no se
-        # distingue "el cliente no tiene historial" de "la fuente aún no se extraía" (el
-        # historial cerrado de credit_bureau_a_2 no existe antes de la semana 21). Con 0, un
-        # recuento sería un reloj invisible para la cobertura (R4) y el PSI; con nulo, los
-        # modelos conservan la información (tramo NaN de la WoE, nulos nativos de LightGBM).
+        counts = count_columns(name, agg.collect_schema().names())
+        if name in source_ids and counts:
+            flag = f"_in_{name}"
+            ids = source_ids[name].select(id_col).unique().with_columns(pl.lit(True).alias(flag))
+            df = (
+                df.join(ids, on=id_col, how="left")
+                .with_columns(
+                    pl.when(pl.col(flag)).then(pl.col(c).fill_null(0)).otherwise(pl.col(c))
+                    for c in counts
+                )
+                .drop(flag)
+            )
     return df

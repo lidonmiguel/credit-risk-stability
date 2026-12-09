@@ -87,8 +87,8 @@ def cmd_features(args: argparse.Namespace) -> None:
     from credit_risk.config import load_config
     from credit_risk.data.aggregate import build_case_table
     from credit_risk.data.leakage import apply_policies, validate_policy
-    from credit_risk.data.load import load_sentinel_flags, scan_base
-    from credit_risk.data.records import split_schema
+    from credit_risk.data.load import load_sentinel_flags, scan_base, scan_table
+    from credit_risk.data.records import physical_name, split_schema
     from credit_risk.models.train import features_path
 
     cfg = load_config(args.config)
@@ -103,6 +103,13 @@ def cmd_features(args: argparse.Namespace) -> None:
         base_all = scan_base(cfg.paths.raw, split, schema["base"])
         static_all = _scan_split(cfg, split, schema, d.static_tables)
         depth_all = _scan_split(cfg, split, schema, d.depth_tables)
+        # case_id presentes en la tabla FÍSICA de cada tabla lógica, antes de la política:
+        # distinguen "la fuente no tiene al caso" (recuento nulo) de "subconjunto vacío" (0)
+        physical = {t: physical_name(t, d.record_splits) for t in depth_all}
+        raw_ids = {
+            p: scan_table(cfg.paths.raw, split, p, schema[p]).select(d.id_col)
+            for p in dict.fromkeys(physical.values())
+        }
         out = features_path(cfg, split)
         if out.exists():
             shutil.rmtree(out)
@@ -125,6 +132,7 @@ def cmd_features(args: argparse.Namespace) -> None:
                 static_tables={t: clean[t] for t in static},
                 two_level=f.two_level,
                 missing_codes=d.missing_codes,
+                source_ids={t: raw_ids[p].filter(in_batch) for t, p in physical.items()},
             ).sink_parquet(out / f"part-{k:03d}.parquet")
             print(f"{split} lote {k + 1}/{n_batches}: {time.perf_counter() - t0:.0f} s")
         print(f"{split}: features ({cfg.leakage.mode}) guardadas en {out}/")

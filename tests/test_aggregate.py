@@ -145,3 +145,63 @@ def test_case_table_routes_depth2_and_leaves_counts_null(base):
     no_hist = out.filter(~pl.col("case_id").is_in([1, 2]))
     assert no_hist["t_n_groups"].is_null().all() and no_hist["t_n_records"].is_null().all()
     assert out.schema["t_dpd_max_max"] == pl.Float32
+
+
+# --------------------------------------------------------------------------- recuentos
+def _records_by_type():
+    """Tabla física con dos tipos de registro (como credit_bureau_a_2 activos/cerrados).
+
+    - caso 1: 2 registros activos y 1 cerrado;
+    - caso 2: solo activos (el subconjunto de cerrados queda vacío);
+    - caso 3: tenía un registro cerrado, pero ``strict`` lo descartó (posterior a la decisión);
+    - caso 4: no aparece en la tabla física.
+    """
+    physical = pl.LazyFrame(
+        {
+            "case_id": [1, 1, 1, 2, 3],
+            "num_group1": [0, 1, 2, 0, 0],
+            "act": [1.0, 2.0, None, 5.0, None],
+            "clo": [None, None, 7.0, None, 9.0],
+        }
+    )
+    active = physical.filter(pl.col("act").is_not_null()).select("case_id", "num_group1", "act")
+    closed = physical.filter(pl.col("clo").is_not_null()).select("case_id", "num_group1", "clo")
+    closed_strict = closed.filter(pl.col("case_id") != 3)  # política strict
+    ids = physical.select("case_id")
+    return {"t_active": active, "t_closed": closed_strict}, {"t_active": ids, "t_closed": ids}
+
+
+def test_counts_zero_when_case_is_in_source_but_subset_is_empty():
+    base = pl.LazyFrame({"case_id": [1, 2, 3, 4]})
+    tables, ids = _records_by_type()
+    out = build_case_table(base, tables, source_ids=ids).collect().sort("case_id")
+    # caso 2: está en la fuente pero no tiene cerrados → 0 (se consultó y no hay)
+    # caso 3: su único cerrado lo descarta strict → 0
+    assert out["t_closed_n_records"].to_list() == [1, 0, 0, None]
+    assert out["t_active_n_records"].to_list() == [2, 1, 0, None]
+    # los agregados no-recuento siguen nulos sin registros
+    assert out["t_closed_clo_max"].to_list() == [7.0, None, None, None]
+
+
+def test_counts_null_when_case_absent_from_source():
+    base = pl.LazyFrame({"case_id": [1, 2, 3, 4]})
+    tables, ids = _records_by_type()
+    out = build_case_table(base, tables, source_ids=ids).collect().sort("case_id")
+    # caso 4: no aparece en la tabla física → desconocido, no 0
+    assert out.filter(pl.col("case_id") == 4)["t_closed_n_records"].item() is None
+    # sin source_ids no hay forma de distinguir: todos los ausentes quedan nulos
+    plain = build_case_table(base, tables).collect().sort("case_id")
+    assert plain["t_closed_n_records"].to_list() == [1, None, None, None]
+
+
+def test_two_level_counts_follow_the_same_rule():
+    base = pl.LazyFrame({"case_id": [1, 2, 3, 4]})
+    tables, ids = _records_by_type()
+    spec = SimpleNamespace(group_col="num_group1", time_col=None, flag_cols=["clo"], windows=[])
+    out = (
+        build_case_table(base, tables, two_level={"t_closed": spec}, source_ids=ids)
+        .collect()
+        .sort("case_id")
+    )
+    assert out["t_closed_n_groups"].to_list() == [1, 0, 0, None]
+    assert out["t_closed_clo_n_groups_pos"].to_list() == [1, 0, 0, None]
