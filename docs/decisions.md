@@ -21,29 +21,70 @@ demuestra criterio, no solo código.
 ## ADR-004 · Calibración isotónica ajustada sobre OOF
 - **Decisión:** calibrar con predicciones OOF, nunca con el OOT, para no contaminar la evaluación.
 
-## ADR-005 · Agregación de tablas depth 1/2 · **PENDIENTE** (se decide tras `01_eda.ipynb` §c)
-- **Fecha de apertura:** 2026-12-07
-- **Contexto:** `aggregate_depth_table` agrega todas las tablas directamente a `case_id` y usa
-  como fecha de referencia anti-fuga la primera columna de tipo fecha (`date_cols[0]`), que
-  depende del orden de columnas y no de su significado. El inventario muestra fechas centinela
-  (`1900-01-01`) y tablas cuyo primer registro es posterior al inicio de `date_decision`
-  (p. ej. `tax_registry_a_1` empieza el 2019-09-13).
-- **Puntos a decidir:**
-  1. **Depth 2 en dos niveles:** `num_group2 → num_group1 → case_id`. Agregar directamente a
-     `case_id` mezcla registros de contratos distintos (p. ej. pagos de varios créditos de buró)
-     y da más peso a los contratos con más filas. Agregar primero por contrato y después por
-     caso conserva la estructura (p. ej. "máximo, entre contratos, de los impagos medios").
-  2. **Fecha de referencia anti-fuga por tabla:** elegir de forma explícita en la
-     configuración, por tabla, la columna que indica cuándo se conoció el registro (o
-     declarar que la tabla no tiene ninguna), según la cuantificación de registros posteriores
-     a `date_decision` del EDA.
-  3. **Tratamiento de fechas centinela** (`1900-01-01`, etc.): pasarlas a nulo antes de
-     calcular antigüedades y ventanas.
-  4. **Columnas booleanas en tablas depth:** `aggregate_depth_table` solo agrega columnas
-     numéricas y de texto; hoy se pierden 7 booleanas (`applprev_1`: 2, `person_1`: 5).
-  5. **Casos sin registros en una tabla:** `<tabla>_n_records` debe valer 0 (no nulo) tras el
-     *left join*.
-  - Evidencia y propuesta de clasificación de fechas (`event` / `contractual` / `extraction`):
-    `notebooks/01_eda.ipynb`, sección (c).
-- **Ya resuelto (no forma parte de este ADR):** `num_group1`/`num_group2` excluidas como
-  features (commit `fdae19d`).
+## ADR-005 · Política anti-fuga temporal y agregación de tablas depth 1/2
+- **Fecha:** apertura 2026-12-07 · cierre 2026-12-09 · **Estado:** aceptada (agregación en dos
+  niveles y ventanas por tabla: pendientes de la semana 2).
+- **Contexto:** `aggregate_depth_table` filtraba la fuga con la primera columna de fecha de cada
+  tabla, que depende del orden de las columnas y no de su significado. El EDA
+  (`notebooks/01_eda.ipynb`, §c) cuantifica la información posterior a `date_decision`:
+  - **Ventana de extracción de +14 días:** 35 fechas de evento o de actualización llegan hasta 14
+    días después de la decisión, y 5 sellos de extracción caen exactamente a +14.
+  - **Buró activo (`credit_bureau_a_1`):** fuga. Tasa de impago 9,58 % [9,20–9,97] con la fecha de
+    impago a +1..14 días, frente a 6,81 % [6,51–7,12] a −14..0 (IC de Wilson al 95 %). La señal
+    persiste en 10 de 13 campos de estado de esas filas.
+  - **Historial de pagos (`credit_bureau_a_2`):** el 24,1 % de los meses de pago activos son
+    posteriores a la decisión (hasta 12 meses). Con el mismo estado previo, tener DPD posterior sube
+    el impago de 2,04 % a 5,24 % y de 4,90 % a 8,84 %. El corte sigue lotes de extracción: la media
+    de meses posteriores va de 2 a 10 según la cohorte de semanas.
+  - **Solicitudes previas:** 114.236 casos tienen solicitudes creadas después de la decisión.
+  - **`static_0`:** las fechas de impago muestran recencia, no fuga (7,28 % frente a 7,39 %, con
+    intervalos solapados).
+  - **Centinelas:** como máximo 0,0012 % de las filas por columna.
+- **Decisión:**
+  1. **Dos modos en la config (`leakage.mode`). El champion es `strict`.**
+     - `strict` usa solo información conocida en `date_decision`. La ventana de +14 días cuenta como
+       fuga a efectos de producción: anula los eventos posteriores, descarta las filas de
+       `applprev_1` creadas después (y sus hijas de `applprev_2`) y, con las reglas `null_if_after`,
+       anula todos los campos de estado de una fila cuando su disparador (fecha o par año/mes) es
+       posterior. Los atributos contractuales se conservan.
+     - `competition` conserva la ventana tal y como la entrega Kaggle.
+     - Cada modo escribe su propio fichero (`{split}_features_{mode}.parquet`) y se puede elegir con
+       `--leakage-mode`.
+  2. **Rol de cada fecha declarado en la config:**
+     - `extraction`: sellos de consulta y de actualización. Se eliminan.
+     - `contractual`: futuro legítimo, como un vencimiento. Se conserva; más allá de 30 años vista
+       pasa a nulo.
+     - `event`: el resto de fechas, incluidas las declaradas como pares año/mes.
+  3. **`WEEK_NUM`, `MONTH` y cualquier fecha absoluta quedan prohibidos como feature.** Toda fecha se
+     convierte en días (`<col>_days`) o meses (`<año>_months`) antes de la decisión.
+     `select_model_features` lanza un error si sobrevive una fecha o un año o mes sin convertir.
+     Motivo: el calendario de la muestra no existe en producción y el modelo aprendería la deriva,
+     no el riesgo.
+  4. **Centinelas (< 1901) → nulo.** Se añade un flag `<col>_is_sentinel` solo si afectan a más del
+     1 % de las filas en train. La decisión se toma en train y se congela en `schema.json`, para que
+     train, test y la API generen las mismas columnas. Hoy no hay ninguno.
+  5. **Agregación:**
+     - sin filtro de fuga propio, porque lo hace la política;
+     - ventanas solo con una columna de referencia explícita (`window_col`, en días);
+     - booleanas como 0/1;
+     - `<tabla>_n_records = 0` para los casos sin registros.
+  6. **Pares año/mes verificados por co-ocurrencia en los datos.** El diccionario intercambia las
+     descripciones de `pmts_month_158T` y `pmts_month_706T`.
+- **Trade-off strict / competition:** `competition` tendrá probablemente más Gini medio, porque ve
+  impagos ocurridos después de la decisión. Pero esa ganancia no existe en producción y la cantidad
+  de "futuro" varía con la semana de extracción (2–10 meses en `credit_bureau_a_2`), lo que debería
+  penalizar la **estabilidad**, que es justo lo que mide la métrica. Se entrenarán los dos modos con
+  la misma validación (ADR-001) y se anotarán la diferencia de Gini medio, la pendiente y la
+  `gini_stability`. Que `competition` gane en el leaderboard no cambia el champion.
+- **Consecuencias y riesgos:**
+  - **Cambio de tasa base en el OOT:** 2,14 % frente a 3,26 % en desarrollo, tras el pico de la
+    COVID. Calibrar sobre OOF sobreestimará la PD en el OOT, así que la calibración de la semana 4
+    (ADR-004) deberá corregir el *prior shift* y reportar el ECE antes y después.
+  - **Fechas de respuesta de Hacienda (+14 fijo):** se tratan como sello de extracción. Si reflejan
+    cuándo están disponibles los datos de Hacienda, `strict` debería excluir esas tablas. Queda
+    pendiente de confirmar con el propietario de los datos.
+  - **`credit_bureau_a_2`:** `strict` anula el pago posterior, pero la fila se mantiene porque la
+    comparte con el contrato cerrado. Los recuentos deben contar pagos informados, no filas.
+  - **Pendiente para la semana 2:** agregación en dos niveles (pago → contrato → caso) y elección de
+    la columna de ventana por tabla.
+- **Evidencia:** `notebooks/01_eda.ipynb` §c. **Tests:** `tests/test_leakage.py`.
