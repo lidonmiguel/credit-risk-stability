@@ -17,9 +17,11 @@
 
 ## 3. Datos
 - **Fuente:** Home Credit – Credit Risk Model Stability (Kaggle).
-- **Periodo de desarrollo:** semanas … a … · **Out-of-time:** semanas … a …
+- **Periodo de desarrollo:** semanas 0–76 (entrenamiento desde la semana 10, `train_from_week`
+  de ADR-006) · **Out-of-time:** semanas 77–91.
+- **Ventana de calibración:** semanas 69–76 del desarrollo (post-COVID, ADR-004/005 D4).
 - **Definición de impago:** `target = 1` según la competición.
-- **Tasa de impago:** … %
+- **Tasa de impago:** 3,26 % en el desarrollo y 2,14 % en el OOT (cambio de prior post-COVID).
 - **Tratamiento de nulos, outliers y fuga temporal:** …
 
 ## 4. Métricas
@@ -57,7 +59,13 @@ tasa de aprobación, adverse impact ratio, bad-approved y good-rejected rates.
 - **Política anti-fuga `strict`:** el modelo solo ve lo conocido en `date_decision`. El Gini
   publicado en Kaggle (modo `competition`, con la ventana de extracción de +14 días) no es
   comparable con el de este modelo.
-- …
+- **Selección de variables (ADR-006):** de momento solo variables estáticas (72 en el
+  scorecard, 84 en el GBDT). Los agregados del buró y de profundidad están pendientes de su
+  propia evaluación de estabilidad.
+- **Prueba de fuga por desfase de extracción sin poder concluyente:** las sospechosas se conservan
+  marcadas, pendientes de ablación.
+- **Fuentes que aparecen a mitad del periodo:** se entrena desde la semana 10, y las que aparecen
+  después de la semana 15 se excluyen (por ejemplo `contractssum_5085716L`).
 
 ## 9. Consideraciones regulatorias
 El scoring de solvencia de personas físicas se considera un sistema de alto riesgo en el AI Act
