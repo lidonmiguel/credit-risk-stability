@@ -9,7 +9,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import polars as pl
 from matplotlib.figure import Figure
-from matplotlib.ticker import PercentFormatter
+from matplotlib.ticker import MultipleLocator, PercentFormatter
 
 SERIES_1 = "#257de0"
 TEXT_PRIMARY = "#191919"
@@ -107,4 +107,70 @@ def plot_weekly_base(
         )
     ax2.set_xlabel(week_col)
     ax2.set_xlim(x.min() - 0.5, x.max() + 0.5)
+    return fig
+
+
+def plot_quartile_grid(
+    detail: pl.DataFrame,
+    columns: list[str],
+    reference_rate: float,
+    ncols: int = 5,
+) -> Figure:
+    """Pequeños múltiplos: tasa de impago por cuartil (y tramo nulo) con IC de Wilson al 95 %.
+
+    Mismo eje Y en todos los paneles para comparar magnitudes; la línea discontinua marca
+    la tasa media del periodo. El tramo "nulo" va en gris: no es un cuartil.
+    """
+    apply_style()
+    nrows = -(-len(columns) // ncols)
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(2.6 * ncols, 2.5 * nrows), sharey=True, squeeze=False
+    )
+    order = ["Q1", "Q2", "Q3", "Q4", "nulo"]
+    for ax, col in zip(axes.flat, columns, strict=False):
+        d = detail.filter(pl.col("column") == col)
+        for i, b in enumerate(order):
+            row = d.filter(pl.col("bucket") == b)
+            if row.is_empty():
+                continue
+            r, lo, hi = row["default_rate"][0], row["ci_low"][0], row["ci_high"][0]
+            color = SERIES_1 if b != "nulo" else TEXT_SECONDARY
+            ax.errorbar(
+                i,
+                r,
+                yerr=[[r - lo], [hi - r]],
+                fmt="o",
+                color=color,
+                ms=5,
+                elinewidth=1.2,
+                capsize=0,
+            )
+        # Cuartiles vacíos (empates) cortan la línea: no se interpola donde no hay dato
+        rates = {b: r for b, r in zip(d["bin"], d["default_rate"], strict=True) if b is not None}
+        ax.plot(
+            range(4),
+            [rates.get(i, float("nan")) for i in range(4)],
+            color=SERIES_1,
+            lw=1.2,
+            zorder=1,
+        )
+        ax.axhline(reference_rate, color=TEXT_SECONDARY, lw=0.8, ls="--", zorder=0)
+        ax.set_xticks(range(len(order)), order)
+        ax.set_xlim(-0.5, len(order) - 0.5)
+        ax.set_title(col, fontsize=9)
+        ax.yaxis.set_major_locator(MultipleLocator(0.02))
+        ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    for ax in list(axes.flat)[len(columns) :]:
+        ax.set_visible(False)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("tasa de impago")
+    fig.suptitle(
+        "Tasa de impago por cuartil · IC Wilson 95 % · línea discontinua = media",
+        x=0.01,
+        ha="left",
+        fontsize=11,
+        fontweight="bold",
+        color=TEXT_PRIMARY,
+    )
+    fig.tight_layout()
     return fig

@@ -77,3 +77,21 @@ def expected_calibration_error(y_true: np.ndarray, y_prob: np.ndarray, n_bins: i
         if mask.any():
             ece += mask.mean() * abs(y_prob[mask].mean() - y_true[mask].mean())
     return float(ece)
+
+
+def wilson_interval(
+    k: np.ndarray | float, n: np.ndarray | float, z: float = 1.96
+) -> tuple[np.ndarray, np.ndarray]:
+    """Intervalo de Wilson para una proporción k/n (95 % con z = 1.96).
+
+    Preferible al intervalo normal con tasas bajas (impago ~3 %) o n pequeños: nunca se sale
+    de [0, 1] y no colapsa a anchura cero cuando k = 0.
+    """
+    k = np.asarray(k, dtype=float)
+    n = np.asarray(n, dtype=float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        p = k / n
+        denom = 1 + z**2 / n
+        center = (p + z**2 / (2 * n)) / denom
+        half = z * np.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / denom
+    return center - half, center + half
