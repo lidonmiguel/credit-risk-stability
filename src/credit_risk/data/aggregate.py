@@ -9,6 +9,8 @@ feature engineering por tabla, no un efecto del orden de las columnas.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 import polars as pl
 
 NUM_AGGS = ("mean", "max", "min", "std", "sum")
@@ -80,6 +82,87 @@ def aggregate_depth_table(
     return out
 
 
+def null_missing_codes(table: pl.LazyFrame, codes: Sequence[str]) -> pl.LazyFrame:
+    """Códigos de relleno de las categóricas (``a55475b1``) → nulo: no son una categoría."""
+    if not codes:
+        return table
+    str_cols = [c for c, t in table.collect_schema().items() if t == pl.String]
+    return table.with_columns(
+        pl.when(pl.col(c).is_in(list(codes))).then(None).otherwise(pl.col(c)).alias(c)
+        for c in str_cols
+    )
+
+
+def aggregate_two_level(
+    table: pl.LazyFrame,
+    name: str,
+    id_col: str = "case_id",
+    group_col: str = "num_group1",
+    time_col: str | None = None,
+    flag_cols: Sequence[str] = (),
+    windows: Sequence[float] = (),
+) -> pl.LazyFrame:
+    """Agrega una tabla depth 2 en dos niveles: registro → contrato → caso (ADR-005).
+
+    Una sola pasada a nivel caso mezcla contratos de distinta longitud: el máximo de DPD de un
+    caso con 1 contrato de 36 meses y el de otro con 6 contratos de 6 meses no miden lo mismo.
+    Primero se resume cada contrato (``group_col``) y después se resumen los contratos.
+
+    Nivel 1 (por contrato):
+    - ``n``: nº de registros; numéricas: ``max`` y ``mean``; categóricas: ``nunique``.
+    - ``time_col`` (antigüedad respecto a la decisión): ``min`` (registro más reciente) y
+      ``max`` (profundidad del historial).
+    - ``flag_cols`` (> 0 = incidencia): ``pos_share`` (cuota de registros con incidencia),
+      ``last_pos`` (antigüedad de la última incidencia) y ``max_w{w}`` (máximo en los
+      registros con antigüedad ≤ w).
+
+    Nivel 2 (por caso): ``max`` y ``mean`` de cada resumen de contrato, ``{name}_n_groups``,
+    ``{name}_n_records`` y ``{name}_{flag}_n_groups_pos`` (contratos con alguna incidencia).
+    Todas las salidas numéricas en Float32 (memoria), salvo los recuentos.
+    """
+    schema = table.collect_schema()
+    keys = {id_col, group_col, *GROUP_KEYS}
+    bool_cols = [c for c, t in schema.items() if t == pl.Boolean]
+    if bool_cols:
+        table = table.with_columns(pl.col(bool_cols).cast(pl.Int8))
+        schema = table.collect_schema()
+    num_cols = [c for c, t in schema.items() if c not in keys and t.is_numeric() and c != time_col]
+    cat_cols = [c for c, t in schema.items() if c not in keys and t == pl.String]
+    missing = [c for c in (*flag_cols, *([time_col] if time_col else [])) if c not in schema]
+    if missing:
+        raise KeyError(f"{name}: columnas de la especificación inexistentes: {missing}")
+
+    l1: list[pl.Expr] = [pl.len().alias("n")]
+    for c in num_cols:
+        l1 += [pl.col(c).max().alias(f"{c}_max"), pl.col(c).mean().alias(f"{c}_mean")]
+    l1 += [pl.col(c).drop_nulls().n_unique().alias(f"{c}_nunique") for c in cat_cols]
+    if time_col:
+        t = pl.col(time_col)
+        l1 += [t.min().alias(f"{time_col}_min"), t.max().alias(f"{time_col}_max")]
+    for c in flag_cols:
+        pos = pl.col(c) > 0
+        l1.append(pos.cast(pl.Float64).mean().alias(f"{c}_pos_share"))
+        if time_col:
+            l1.append(pl.col(time_col).filter(pos).min().alias(f"{c}_last_pos"))
+            for w in windows:
+                recent = pl.col(time_col) <= w
+                l1.append(pl.col(c).filter(recent).max().alias(f"{c}_max_w{w:g}"))
+    contracts = table.group_by(id_col, group_col).agg(l1)
+
+    feats = [f for f in contracts.collect_schema().names() if f not in (id_col, group_col, "n")]
+    l2: list[pl.Expr] = [
+        pl.len().alias(f"{name}_n_groups"),
+        pl.col("n").sum().alias(n_records_col(name)),
+        pl.col("n").cast(pl.Float32).mean().alias(f"{name}_n_mean"),
+        pl.col("n").max().alias(f"{name}_n_max"),
+    ]
+    for f in feats:
+        col = pl.col(f).cast(pl.Float32)
+        l2 += [col.max().alias(f"{name}_{f}_max"), col.mean().alias(f"{name}_{f}_mean")]
+    l2 += [(pl.col(f"{c}_max") > 0).sum().alias(f"{name}_{c}_n_groups_pos") for c in flag_cols]
+    return contracts.group_by(id_col).agg(l2)
+
+
 def select_aggregates(
     table: pl.LazyFrame,
     name: str,
@@ -122,16 +205,56 @@ def join_static_tables(
     return df
 
 
+def aggregate_table(
+    table: pl.LazyFrame,
+    name: str,
+    id_col: str = "case_id",
+    two_level: Mapping[str, object] | None = None,
+    missing_codes: Sequence[str] = (),
+) -> pl.LazyFrame:
+    """Agrega una tabla depth>0 a nivel caso: dos niveles si está en ``two_level``, uno si no.
+
+    ``two_level``: tabla → especificación con ``group_col``, ``time_col``, ``flag_cols`` y
+    ``windows`` (``config.TwoLevelSpec`` o un objeto con esos atributos). Las agregadas
+    flotantes salen en Float32: la tabla de casos tiene cientos de columnas.
+    """
+    table = null_missing_codes(table, missing_codes)
+    spec = (two_level or {}).get(name)
+    if spec is None:
+        out = aggregate_depth_table(table, name, id_col=id_col)
+    else:
+        out = aggregate_two_level(
+            table,
+            name,
+            id_col=id_col,
+            group_col=spec.group_col,
+            time_col=spec.time_col,
+            flag_cols=spec.flag_cols,
+            windows=spec.windows,
+        )
+    floats = [c for c, t in out.collect_schema().items() if t == pl.Float64]
+    return out.with_columns(pl.col(floats).cast(pl.Float32)) if floats else out
+
+
 def build_case_table(
     base: pl.LazyFrame,
     depth_tables: dict[str, pl.LazyFrame],
     id_col: str = "case_id",
     static_tables: dict[str, pl.LazyFrame] | None = None,
+    two_level: Mapping[str, object] | None = None,
+    missing_codes: Sequence[str] = (),
 ) -> pl.LazyFrame:
-    """Une la tabla base con las tablas estáticas (1:1) y las agregadas (depth 1/2)."""
+    """Une la tabla base con las tablas estáticas (1:1) y las agregadas (depth 1/2).
+
+    Un caso sin registros en una fuente tiene todas sus agregadas nulas, recuentos incluidos.
+    """
     df = join_static_tables(base, static_tables or {}, id_col)
     for name, tbl in depth_tables.items():
-        df = df.join(aggregate_depth_table(tbl, name, id_col=id_col), on=id_col, how="left")
-        # Sin registros en esta fuente es información ("sin historial"), no un nulo
-        df = df.with_columns(pl.col(n_records_col(name)).fill_null(0))
+        agg = aggregate_table(tbl, name, id_col, two_level, missing_codes)
+        df = df.join(agg, on=id_col, how="left")
+        # Sin registros en la fuente, los recuentos quedan NULOS, no 0: en los datos no se
+        # distingue "el cliente no tiene historial" de "la fuente aún no se extraía" (el
+        # historial cerrado de credit_bureau_a_2 no existe antes de la semana 21). Con 0, un
+        # recuento sería un reloj invisible para la cobertura (R4) y el PSI; con nulo, los
+        # modelos conservan la información (tramo NaN de la WoE, nulos nativos de LightGBM).
     return df

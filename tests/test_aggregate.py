@@ -1,9 +1,16 @@
 import datetime as dt
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
 
-from credit_risk.data.aggregate import aggregate_depth_table, build_case_table, presence_flag
+from credit_risk.data.aggregate import (
+    aggregate_depth_table,
+    aggregate_two_level,
+    build_case_table,
+    null_missing_codes,
+    presence_flag,
+)
 
 
 @pytest.fixture
@@ -43,12 +50,13 @@ def test_group_keys_are_not_aggregated_as_features(base):
     assert "t_x_1A_mean" in cols
 
 
-def test_booleans_aggregated_and_missing_history_is_zero(base):
+def test_booleans_aggregated_and_missing_history_is_null(base):
     depth = pl.LazyFrame({"case_id": [1, 1], "num_group1": [0, 1], "flag_1L": [True, False]})
     df = build_case_table(base, {"t": depth}).collect().sort("case_id")
     assert df["t_flag_1L_mean"].to_list() == [0.5, None, None]
-    # sin registros en la fuente = 0 registros, no desconocido
-    assert df["t_n_records"].to_list() == [2, 0, 0]
+    # sin registros en la fuente = desconocido (no 0): no se distingue "sin historial" de
+    # "fuente no disponible", y con 0 el recuento sería un reloj invisible para R4
+    assert df["t_n_records"].to_list() == [2, None, None]
 
 
 def test_windows_only_with_explicit_reference_column(base):
@@ -58,3 +66,82 @@ def test_windows_only_with_explicit_reference_column(base):
     win = aggregate_depth_table(depth, "t", window_col="ref_days").collect()
     assert win["t_n_last6m"].to_list() == [1]
     assert win["t_x_1A_mean_last6m"].to_list() == [1.0]
+
+
+# --------------------------------------------------------------------------- dos niveles
+def _payments() -> pl.LazyFrame:
+    """Caso 1: contrato 0 con 3 meses (DPD 0, 5, 0) y contrato 1 con 1 mes (DPD 30).
+    Caso 2: un contrato sin incidencias. ``months`` = antigüedad respecto a la decisión."""
+    return pl.LazyFrame(
+        {
+            "case_id": [1, 1, 1, 1, 2, 2],
+            "num_group1": [0, 0, 0, 1, 0, 0],
+            "num_group2": [0, 1, 2, 0, 0, 1],
+            "dpd": [0.0, 5.0, 0.0, 30.0, 0.0, 0.0],
+            "months": [1.0, 3.0, 20.0, 15.0, 2.0, 4.0],
+            "role_M": ["x", "a55475b1", "y", "a55475b1", "a55475b1", "a55475b1"],
+        }
+    )
+
+
+def _two_level(**kw) -> pl.DataFrame:
+    spec = {"time_col": "months", "flag_cols": ["dpd"], "windows": [12]} | kw
+    return aggregate_two_level(_payments(), "t", **spec).collect().sort("case_id")
+
+
+def test_two_level_summarises_contracts_before_cases():
+    out = _two_level()
+    c1 = out.row(0, named=True)
+    assert c1["t_n_groups"] == 2 and c1["t_n_records"] == 4
+    assert c1["t_dpd_max_max"] == 30.0
+    # media por contrato (5/3 y 30) y después media de contratos: no la media de las 4 filas
+    assert c1["t_dpd_mean_mean"] == pytest.approx((5 / 3 + 30) / 2)
+    assert c1["t_dpd_pos_share_mean"] == pytest.approx((1 / 3 + 1) / 2)
+    assert c1["t_dpd_n_groups_pos"] == 2
+    assert c1["t_months_max_max"] == 20.0 and c1["t_months_min_mean"] == pytest.approx(8.0)
+
+
+def test_two_level_recency_and_window_of_incidents():
+    out = _two_level()
+    c1, c2 = out.row(0, named=True), out.row(1, named=True)
+    # última incidencia: contrato 0 hace 3 meses, contrato 1 hace 15
+    assert c1["t_dpd_last_pos_max"] == 15.0 and c1["t_dpd_last_pos_mean"] == pytest.approx(9.0)
+    # máximo en los últimos 12 meses: 5 en el contrato 0; el contrato 1 no tiene meses recientes
+    assert c1["t_dpd_max_w12_max"] == 5.0
+    # sin incidencias: recencia nula (no 0, que sería "incidencia este mes")
+    assert c2["t_dpd_last_pos_max"] is None and c2["t_dpd_n_groups_pos"] == 0
+
+
+def test_two_level_missing_codes_are_not_a_category():
+    raw = aggregate_two_level(_payments(), "t").collect().sort("case_id")
+    clean = (
+        aggregate_two_level(null_missing_codes(_payments(), ["a55475b1"]), "t")
+        .collect()
+        .sort("case_id")
+    )
+    assert raw["t_role_M_nunique_max"].to_list() == [3, 1]  # el relleno cuenta como valor
+    assert clean["t_role_M_nunique_max"].to_list() == [2, 0]
+
+
+def test_two_level_rejects_unknown_spec_columns():
+    with pytest.raises(KeyError, match="inexistentes"):
+        aggregate_two_level(_payments(), "t", time_col="nope")
+
+
+def test_case_table_routes_depth2_and_leaves_counts_null(base):
+    spec = SimpleNamespace(group_col="num_group1", time_col="months", flag_cols=["dpd"], windows=[])
+    out = (
+        build_case_table(
+            base,
+            {"t": _payments(), "d1": _payments().drop("num_group2")},
+            two_level={"t": spec},
+            missing_codes=["a55475b1"],
+        )
+        .collect()
+        .sort("case_id")
+    )
+    assert "t_dpd_max_max" in out.columns and "t_dpd_max" not in out.columns  # dos niveles
+    assert "d1_dpd_max" in out.columns  # d1 no está en two_level: un nivel
+    no_hist = out.filter(~pl.col("case_id").is_in([1, 2]))
+    assert no_hist["t_n_groups"].is_null().all() and no_hist["t_n_records"].is_null().all()
+    assert out.schema["t_dpd_max_max"] == pl.Float32
