@@ -33,7 +33,7 @@ jobs:
           pip install --no-deps -e .
       - name: Install (latest)
         if: matrix.deps == 'latest'
-        run: pip install -e ".[dev,tracking,viz]"
+        run: pip install -e ".[dev,tracking,viz,gbdt]"
       - name: Lint
         run: |
           ruff check src tests notebooks
