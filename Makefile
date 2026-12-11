@@ -1,4 +1,4 @@
-.PHONY: install data eda features stability select train evaluate drift serve test lint format clean
+.PHONY: install data eda features stability select train tune ablate evaluate drift serve test lint format clean
 
 MODEL ?= lgbm
 CONFIG ?= configs/base.yaml
@@ -33,6 +33,14 @@ select:
 
 train:
 	credit-risk train --config $(CONFIG) --model configs/model_$(MODEL).yaml
+
+# Optuna (≤ 50 trials) sobre los folds temporales; escribe configs/model_lgbm_tuned.yaml
+tune:
+	credit-risk tune --config $(CONFIG) --model configs/model_lgbm.yaml
+
+# Ablación pre-registrada (ADR-005, configs/ablation.yaml) sobre el modelo ajustado
+ablate:
+	credit-risk ablate --config $(CONFIG) --model configs/model_lgbm_tuned.yaml
 
 evaluate:
 	credit-risk evaluate --config $(CONFIG)

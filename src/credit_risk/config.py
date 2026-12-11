@@ -103,12 +103,23 @@ class TwoLevelSpec(BaseModel):
     windows: list[float] = []
 
 
+class MonotoneCfg(BaseModel):
+    """Restricciones de monotonía del GBDT derivadas de la WoE monótona (features/monotone.py)."""
+
+    min_rho: float = 0.8  # |Spearman| tramo ↔ tasa de impago para considerar clara la tendencia
+    n_blocks: int = 4  # bloques temporales en los que la dirección debe mantenerse
+    max_bins: int = 10
+    min_bin_share: float = 0.05
+    sample: int = 400_000  # casos (submuestra sistemática) de las semanas del modelo final
+
+
 class FeaturesCfg(BaseModel):
     max_missing_rate: float = 0.95
     min_iv: float = 0.02
     drop_high_psi: float = 0.25
     stability: StabilityCfg = StabilityCfg()
     selection: SelectionCfg = SelectionCfg()
+    monotone: MonotoneCfg = MonotoneCfg()
     # Informe de las estáticas (02_temporal_drift) y de las agregadas (`credit-risk stability`)
     stability_report: Path = Path("reports/feature_stability.csv")
     stability_report_agg: Path = Path("reports/feature_stability_agg.csv")

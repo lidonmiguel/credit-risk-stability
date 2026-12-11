@@ -124,7 +124,9 @@ make features                 # data/processed/train_features_strict/ (por lotes
 make eda                      # notebooks → reports/ (incluye reports/feature_stability.csv)
 make stability                # reports/feature_stability_agg.csv (variables agregadas)
 make select                   # artifacts/features_strict_{scorecard,gbdt}.json (ADR-006)
-make train MODEL=scorecard    # o MODEL=lgbm; métricas en MLflow (sqlite:///mlflow.db) y reports/metrics/
+make train MODEL=scorecard    # o MODEL=lgbm_tuned; métricas en MLflow (sqlite:///mlflow.db) y reports/metrics/
+make tune                     # Optuna ≤ 50 trials en los folds temporales → configs/model_lgbm_tuned.yaml
+make ablate                   # ablación pre-registrada (ADR-005) → reports/metrics/ablation_*.json
 make evaluate
 make drift
 
@@ -147,8 +149,8 @@ Modo `strict`, protocolo de ADR-007:
 | Modelo | Variables | AUC OOF (sd folds) | Estabilidad OOF | AUC OOT | Gini medio OOT | **Estabilidad OOT** | ECE OOT | O/E OOT | Private LB | Notas |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Scorecard WoE + logística | 186 → 25 | 0,766 (0,013) | 0,508 | 0,798 | 0,586 | **0,568** | 0,0044 (0,0092) | 0,84 (0,70) | — | WoE monótona, \|ρ\| ≤ 0,7, VIF < 5, los 25 coeficientes con el signo esperado |
-| LightGBM monotónico | | | | | | | | | — | Champion candidato |
-| LightGBM + calibración | | | | | | | | | — | |
+| LightGBM tuneado (challenger) | 236 | 0,823 (0,009) | 0,622 | 0,850 | 0,691 | 0,673 | 0,0034 (0,0097) | 0,86 (0,69) | — | Con las 21 sospechosas de desfase: riesgo de modelo material (ADR-008) |
+| **LightGBM tuneado (champion)** | 209 | 0,819 (0,008) | 0,615 | 0,846 | 0,683 | **0,666** | 0,0031 (0,0098) | 0,87 (0,69) | — | 115 restricciones de monotonía derivadas de la WoE; sin sospechosas ni `*_4187*` (ablación de ADR-005) |
 | Ensemble | | | | | | | | | — | |
 
 > **OOT > OOF no indica mejor generalización.** El periodo post-COVID es más fácil de
@@ -159,6 +161,26 @@ Modo `strict`, protocolo de ADR-007:
 >   (`02_temporal_drift` §c).
 >
 > La comparación justa entre modelos es en el mismo OOT, no frente a su OOF.
+>
+> **Las restricciones de gobierno mejoraron la estabilidad OOT, no solo la explicabilidad:**
+> 0,496 sin restricciones frente a 0,568 con WoE monótona, filtros de correlación/VIF y
+> stepwise con signos (ADR-007). Sin restricciones, la selección por IV llenaba la scorecard
+> con variantes de la misma señal (máximos, medias y ventanas de días de mora, DPD), que
+> derivan juntas cuando cambia el comportamiento de pago. Con |ρ| ≤ 0,7 y VIF < 5 entran
+> familias distintas (edad, antigüedad laboral, prórrogas, solicitudes previas, buró), cuyos
+> errores no están correlacionados. Por eso el Gini semanal fluctúa menos y cae menos.
+>
+> **LightGBM (ADR-008):**
+> - **Tuning:** Optuna, 50 trials, optimizando la estabilidad OOF. Gana solo +0,0004 frente a
+>   la configuración base, que es ruido: la estabilidad la deciden las variables y las
+>   restricciones, no los hiperparámetros.
+> - **Ablación pre-registrada:** quitar las 21 sospechosas de desfase cuesta 0,008 de
+>   estabilidad, por encima del umbral de 0,005. Por regla, el champion va sin ellas y el
+>   modelo con ellas queda como challenger documentado.
+> - **Resto de bloques:**
+>   - `firstquarter_103L` sola, coste −0,0001;
+>   - `*_4187*` frente a 10 semanas más de historia, +0,0001;
+>   - `tax_registry_*`, ya fuera por las reglas de selección.
 >
 > **Calibración:** en el OOT el impago sigue bajando respecto a 69–76. Tras recalibrar, la PD
 > aún sobreestima un 16 % (O/E 0,84, frente a 1,00 en la ventana de calibración). Hay que
@@ -178,8 +200,8 @@ Detalle por fold, Gini semanal del OOT, coeficientes y traza de la selección:
 | 1 | Descarga, EDA (`01_eda.ipynb`), agregación de tablas depth 1/2, split temporal |
 | 2 | Baseline scorecard (WoE/IV) + métrica oficial + tests |
 | 3 | LightGBM con restricciones de monotonía, tuning con validación temporal, MLflow |
-| 4 | Calibración, conversión PD→score, reason codes SHAP, análisis de fairness |
-| 5 | Monitorización PSI/CSI, simulación champion/challenger, envío tardío a Kaggle |
+| 4 | Calibración, conversión PD→score, reason codes SHAP, análisis de fairness. **Incluye la ablación de la edad** (`person_1_birth_259D_days_max`, la variable con más peso de la scorecard): coste en Gini y estabilidad de quitarla, para decidir con números si se usa |
+| 5 | Monitorización PSI/CSI, simulación champion/challenger, envío tardío a Kaggle. **Challenger de recalibración en ventana móvil:** recalibrar con las últimas semanas frente al calibrador fijo de 69–76, cuyo O/E en el OOT es 0,84 |
 | 6 | API + Docker, model card, informe de validación, pulido del README |
 
 ## 9. Documentación

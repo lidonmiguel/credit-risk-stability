@@ -1,0 +1,99 @@
+{
+  "model": "lgbm_tuned",
+  "threshold": 0.005,
+  "reference": {
+    "oot_stability": 0.6733913182708244,
+    "oot_mean_gini": 0.6905188174784572,
+    "oot_slope": 0.0024116880171452877,
+    "oot_resid_std": 0.034254998415265574,
+    "oot_auc": 0.8494737064695548,
+    "train_from_week": 10.0,
+    "n_features": 236.0
+  },
+  "blocks": [
+    {
+      "block": "lag_firstquarter_103L",
+      "n_features": 1,
+      "features": [
+        "firstquarter_103L"
+      ],
+      "oot_stability": 0.6734704259006251,
+      "oot_mean_gini": 0.6900291594896018,
+      "oot_slope": 0.0020471885925183847,
+      "oot_resid_std": 0.03311746717795317,
+      "oot_auc": 0.8489959157551716,
+      "train_from_week": 10.0,
+      "cost": -7.910762980067876e-05,
+      "decision": "fuera del champion (coste < umbral)"
+    },
+    {
+      "block": "lag_suspects",
+      "n_features": 21,
+      "features": [
+        "days360_512L",
+        "firstquarter_103L",
+        "credamount_770A",
+        "totalsettled_863A",
+        "clientscnt_887L",
+        "applicationscnt_464L",
+        "credit_bureau_a_1_residualamount_856A_min",
+        "credit_bureau_a_1_residualamount_856A_std",
+        "credit_bureau_a_1_credlmt_935A_min",
+        "credit_bureau_a_1_instlamount_768A_min",
+        "credit_bureau_a_1_credlmt_935A_mean",
+        "credit_bureau_a_1_instlamount_768A_mean",
+        "applprev_1_district_544M_nunique",
+        "applprev_1_dtlastpmtallstes_3545839D_days_std",
+        "credit_bureau_a_1_dateofcredstart_739D_days_min",
+        "applprev_1_isbidproduct_390L_std",
+        "person_1_empl_industry_691L_nunique",
+        "person_1_familystate_447L_nunique",
+        "applprev_1_credacc_transactions_402L_std",
+        "applprev_1_annuity_853A_min",
+        "credit_bureau_a_1_totaloutstanddebtvalue_39A_min"
+      ],
+      "oot_stability": 0.6653284144435632,
+      "oot_mean_gini": 0.682083454163494,
+      "oot_slope": 0.0027684265265991823,
+      "oot_resid_std": 0.03351007943986167,
+      "oot_auc": 0.8453405584038266,
+      "train_from_week": 10.0,
+      "cost": 0.00806290382726127,
+      "decision": "champion sin el bloque; challenger con él (riesgo de modelo material)"
+    },
+    {
+      "block": "tax_registry",
+      "n_features": 0,
+      "features": [],
+      "cost": 0.0,
+      "decision": "no está en el modelo (lo quitaron R0–R7)"
+    },
+    {
+      "block": "tax_registry_a_1",
+      "n_features": 0,
+      "features": [],
+      "cost": 0.0,
+      "decision": "no está en el modelo (lo quitaron R0–R7)"
+    },
+    {
+      "block": "week0_without_4187",
+      "n_features": 6,
+      "features": [
+        "maxdbddpdtollast6m_4187119P",
+        "avgdbddpdlast3m_4187120P",
+        "numinstlswithdpd5_4187116L",
+        "amtinstpaidbefduel24m_4187115A",
+        "avgoutstandbalancel6m_4187114A",
+        "maxoutstandbalancel12m_4187113A"
+      ],
+      "oot_stability": 0.6732423038311898,
+      "oot_mean_gini": 0.6895381225038457,
+      "oot_slope": 0.002016597501332142,
+      "oot_resid_std": 0.032591637345311876,
+      "oot_auc": 0.8487328246770596,
+      "train_from_week": 0.0,
+      "cost": 0.00014901443963466487,
+      "decision": "fuera del champion (coste < umbral)"
+    }
+  ]
+}

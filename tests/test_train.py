@@ -10,8 +10,13 @@ import pytest
 import yaml
 from polars.testing import assert_frame_equal
 
-from credit_risk.config import SelectionCfg, StabilityCfg, load_config
-from credit_risk.features.build import FEATURE_LIST_VERSION, feature_list_path
+from credit_risk.config import SelectionCfg, SplitCfg, StabilityCfg, load_config
+from credit_risk.features.build import (
+    FEATURE_LIST_VERSION,
+    feature_list_path,
+    min_window_weeks,
+    stability_decisions,
+)
 from credit_risk.models.train import features_path, train
 from credit_risk.monitoring.report import (
     STABILITY_COLUMNS,
@@ -37,6 +42,8 @@ def _cases(n: int = 40_000, seed: int = 0) -> pd.DataFrame:
             "x2": x2,
             "noise": rng.normal(size=n),
             "unlisted": rng.normal(size=n),  # en el dataset pero no en el artefacto
+            # booleana con nulos: pandas la lee como object (LightGBM no la acepta tal cual)
+            "flag_b": pd.Series(rng.choice([True, False, None], n), dtype=object),
         }
     )
 
@@ -165,3 +172,155 @@ def test_feature_sources_prefers_longest_table_name():
         "credit_bureau_a_2_active_n_groups": "credit_bureau_a_2_active",
         "credit_bureau_a_1_x_max": "credit_bureau_a_1",
     }
+
+
+def test_point_mass_clocks_drop_by_r2_without_overrides():
+    """Los dos relojes que antes necesitaban override (ADR-007) caen por R2 solos:
+    un recuento que es 0 en casi toda la referencia y un ``nunique`` que es siempre 1."""
+    df = pl.from_pandas(_cases(40_000)).filter(pl.col("WEEK_NUM") <= 76)
+    rng = np.random.default_rng(5)
+    w = df["WEEK_NUM"].to_numpy()
+    share = np.clip((w - 21) / 55, 0, 1)  # el historial aparece en la semana 21
+    pos = np.where(rng.random(df.height) < 0.04 + 0.64 * share, rng.integers(1, 4, df.height), 0)
+    nun = np.where(rng.random(df.height) < 0.30 * share, 2, 1)
+    clocks = {
+        "credit_bureau_a_2_closed_pmts_dpd_303P_n_groups_pos": pos.astype(float),
+        "applprev_1_postype_4733339M_nunique": nun.astype(float),
+    }
+    df = df.with_columns(*(pl.Series(k, v) for k, v in clocks.items()))
+    sources = {k: k.split("_pmts")[0].split("_postype")[0] for k in clocks}
+    weeks = StabilityWeeks.from_last_dev(76, 20)
+    sel, stab = SelectionCfg(), StabilityCfg()
+    assert sel.overrides == {}
+    rep = stability_report(lambda c: df, sources, weeks=weeks, stab=stab, sel=sel, batch_size=10)
+    out = stability_decisions(rep, "gbdt", sel, stab, min_window_weeks(SplitCfg(), sel), 76)
+    for d in out:
+        assert (d.action, d.rule) == ("drop", "R2"), d
+
+
+# --------------------------------------------------------------------- semana 3: LightGBM
+SMALL_LGBM = {
+    "name": "lgbm",
+    "type": "gbdt",
+    "params": {"objective": "binary", "learning_rate": 0.1, "num_leaves": 7,
+               "min_child_samples": 50, "n_estimators": 300, "seed": 42, "n_jobs": 2,
+               "verbose": -1},
+    "early_stopping_rounds": 20,
+    "monotone_constraints": "auto",
+    "calibration": {"method": "sigmoid"},
+    "tuning": {"n_trials": 2, "sample": 20_000, "fixed": {"learning_rate": 0.1},
+               "space": {"num_leaves": ["int", 3, 15], "lambda_l2": ["log", 0.1, 10.0],
+                         "min_child_samples": ["logint", 20, 200]}},
+}  # fmt: skip
+
+
+@pytest.fixture
+def gbdt_project(project):
+    cfg, _ = project
+    flist = feature_list_path(cfg.paths.artifacts, "strict", "gbdt")
+    reason = "review (fuga?): se conserva y se monitoriza; ablación de fuga en la semana 3"
+    flist.write_text(
+        json.dumps(
+            {
+                "version": FEATURE_LIST_VERSION,
+                "features": ["x1", "x2", "noise", "flag_b"],
+                "train_from_week": 10,
+                "monotone_constraints": [1, -1, 0, 0],
+                "decisions": [
+                    {"feature": "x1", "action": "keep", "reason": ""},
+                    {"feature": "x2", "action": "keep", "reason": ""},
+                    {"feature": "noise", "action": "keep", "reason": reason},
+                    {"feature": "flag_b", "action": "keep", "reason": ""},
+                ],
+            }
+        )
+    )
+    path = cfg.paths.artifacts / "model_lgbm.yaml"
+    path.write_text(yaml.safe_dump(SMALL_LGBM))
+    return cfg, path
+
+
+def test_train_lgbm_with_auto_monotone_constraints(gbdt_project):
+    cfg, model_path = gbdt_project
+    m = train(cfg, model_path)
+    report = json.loads((cfg.paths.reports / "metrics" / "lgbm_strict.json").read_text("utf-8"))
+    # el vector del artefacto llega al modelo: solo las variables con restricción
+    assert report["monotone_constraints"] == {"x1": 1, "x2": -1}
+    assert report["final_model"]["train_weeks"] == "10-66"
+    assert report["final_model"]["n_estimators"] == int(
+        np.mean([f["best_iteration"] for f in report["folds"]])
+    )
+    assert m["oot_auc"] > 0.7 and m["oot_oe"] == pytest.approx(1.0, abs=0.15)
+
+
+def test_lgbm_prediction_is_monotone_in_constrained_features(gbdt_project):
+    from credit_risk.models.gbdt import fit_lgbm_fixed
+
+    df = _cases(20_000)
+    params = SMALL_LGBM["params"]
+    model = fit_lgbm_fixed(df[["x1", "x2", "noise"]], df["target"], params, {"x1": 1}, 100)
+    grid = pd.DataFrame({"x1": np.linspace(-3, 3, 50), "x2": 0.0, "noise": 0.0})
+    p = model.predict_proba(grid)[:, 1]
+    assert np.all(np.diff(p) >= -1e-12)
+
+
+def test_tune_logs_trials_and_writes_tuned_config(gbdt_project, tmp_path):
+    from credit_risk.models.tune import tune, write_tuned_config
+
+    cfg, model_path = gbdt_project
+    res = tune(cfg, model_path)
+    assert res["n_trials"] == 2 and res["train_from_week"] == 10
+    assert res["best_params"]["learning_rate"] == 0.1
+    assert {"num_leaves", "lambda_l2"} <= res["best_params"].keys()
+    assert isinstance(res["best_params"]["min_child_samples"], int)
+    done = [t for t in res["trials"] if t["state"] == "complete"]
+    assert res["best_value"] == max(t["metrics"]["oof_stability"] for t in done)
+    out = write_tuned_config(res, model_path, tmp_path / "tuned.yaml")
+    tuned = yaml.safe_load(out.read_text("utf-8"))
+    assert "tuning" not in tuned and tuned["name"] == "lgbm_tuned"
+    assert tuned["monotone_constraints"] == "auto"
+    import mlflow
+
+    mlflow.set_tracking_uri(cfg.tracking.mlflow_uri)
+    runs = mlflow.search_runs(experiment_names=[cfg.tracking.experiment])
+    assert len(runs) == 3  # padre + un run anidado por trial
+    with pytest.raises(ValueError, match="50"):
+        tune(cfg, model_path, n_trials=51)
+
+
+def test_ablation_follows_preregistered_rule(gbdt_project, tmp_path):
+    from credit_risk.models.ablation import ablate, decide, resolve_block
+
+    cfg, model_path = gbdt_project
+    feats = ["x1", "x2", "noise", "flag_b"]
+    assert resolve_block(cfg, "gbdt", ["@lag_suspects"], feats) == ["noise"]
+    assert decide(0.004, 0.005).startswith("fuera")
+    assert decide(0.005, 0.005).startswith("champion sin el bloque")
+    proto = tmp_path / "ablation.yaml"
+    proto.write_text(
+        yaml.safe_dump(
+            {
+                "threshold": 0.005,
+                "blocks": [
+                    {"name": "suspects", "exclude": ["@lag_suspects"]},
+                    {"name": "absent", "exclude": ["tax_registry_*"]},
+                    {"name": "signal", "exclude": ["x1"]},
+                ],
+            }
+        )
+    )
+    res = ablate(cfg, model_path, proto)
+    b = {r["block"]: r for r in res["blocks"]}
+    assert b["absent"]["cost"] == 0 and "no está en el modelo" in b["absent"]["decision"]
+    # coste = estabilidad OOT de la referencia − sin el bloque; la decisión sigue la regla
+    ref = res["reference"]["oot_stability"]
+    assert b["signal"]["cost"] == pytest.approx(ref - b["signal"]["oot_stability"])
+    assert b["signal"]["decision"] == decide(b["signal"]["cost"], 0.005)
+    # quitar la variable con señal hunde la discriminación
+    assert b["signal"]["oot_mean_gini"] < res["reference"]["oot_mean_gini"] - 0.1
+    assert b["suspects"]["features"] == ["noise"]
+    # el informe de la variante solo cita restricciones de variables del modelo
+    sig = json.loads(
+        (cfg.paths.reports / "metrics" / "ablation_signal_lgbm_strict.json").read_text("utf-8")
+    )
+    assert sig["monotone_constraints"] == {"x2": -1}

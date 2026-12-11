@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from contextlib import nullcontext
+from fnmatch import fnmatch
 from pathlib import Path
 
 import numpy as np
@@ -78,7 +79,13 @@ def load_training_frame(cfg: Config, features: list[str]) -> pd.DataFrame:
     cols = [
         c for c in dict.fromkeys([d.id_col, d.week_col, d.target_col, *features]) if c in available
     ]
-    return pd.read_parquet(path, columns=cols)
+    df = pd.read_parquet(path, columns=cols)
+    # Booleanas con nulos: pandas las lee como object (True/False/None). Se pasan a float
+    # (1/0/NaN) para que LightGBM las acepte y trate el nulo como ausente, igual que la WoE.
+    for c in df.select_dtypes(include="object").columns:
+        if c in features and df[c].dropna().map(type).eq(bool).all():
+            df[c] = df[c].astype("float32")
+    return df
 
 
 def score_metrics(
@@ -159,41 +166,13 @@ def _predict(mcfg: dict, model, X) -> np.ndarray:
     return model.predict_proba(X)[:, 1] if mcfg["type"] == "gbdt" else model.predict_proba(X)
 
 
-def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
-    """Folds para varianza e hiperparámetros; modelo final + calibrador para el OOT (ADR-007).
+def run_folds(cfg: Config, mcfg: dict, dev: pd.DataFrame, feats: list[str], on_fold=None):
+    """Folds temporales *expanding window* con embargo sobre ``dev``.
 
-    - **Folds:** *expanding window* con embargo sobre [``train_from_week``, último
-      desarrollo]. Dan las métricas OOF y su dispersión entre folds; no puntúan el OOT.
-    - **Modelo final:** entrenado en ``final_train_weeks`` (10–66).
-    - **Calibrador (D4):** ajustado con los scores del modelo final en
-      ``split.calibration_weeks`` (69–76), que el modelo no ha visto.
-    - **OOT:** puntuado con el modelo final (métrica oficial, sobre el score bruto: solo
-      depende del orden) y con el calibrador (ECE y O/E, antes y después).
-
-    El reentreno con más semanas es solo para el envío a Kaggle y va aparte.
+    Devuelve las predicciones OOF, el resumen de cada fold y las mejores iteraciones (GBDT).
+    ``on_fold(k, fold)`` se llama tras cada fold (el tuning lo usa para podar con Optuna).
     """
-    mcfg = load_yaml(model_cfg_path)
     d, split = cfg.data, cfg.split
-    flist_path = feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, mcfg["type"])
-    if not flist_path.is_file():
-        raise FileNotFoundError(
-            f"Falta {flist_path}: genera la lista con `credit-risk select-features` (ADR-006)"
-        )
-    flist = load_feature_list(flist_path)
-    df = load_training_frame(cfg, flist["features"])
-    candidates = select_model_features(df, d, cfg.leakage)  # R0: falla si hay tiempo absoluto
-    feats = resolve_model_features(candidates, flist)
-    print(f"{len(feats)} features de {flist_path}")
-
-    dev_idx, oot_idx = holdout_split(df[d.week_col], split.holdout_weeks)
-    dev, oot = df.iloc[dev_idx], df.iloc[oot_idx]
-    # R4 (ADR-006): con fuentes que aparecen a mitad del periodo, se entrena desde su aparición
-    start = int(flist.get("train_from_week", 0))
-    dev = dev[dev[d.week_col] >= start]
-    last_dev = int(dev[d.week_col].max())
-    print(f"desarrollo: semanas {start}–{last_dev}, {len(dev):,} casos; OOT {len(oot):,}")
-
-    # ---------------------------------------------------------------- folds (varianza)
     oof = pd.Series(np.nan, index=dev.index)
     folds, best_iters = [], []
     for k, (tr, va) in enumerate(
@@ -202,6 +181,7 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
         Xtr, ytr = dev.iloc[tr][feats], dev.iloc[tr][d.target_col]
         Xva, yva = dev.iloc[va][feats], dev.iloc[va][d.target_col]
         m = _fit(mcfg, Xtr, ytr, Xva, yva)
+        del Xtr
         oof.iloc[va] = _predict(mcfg, m, Xva)
         wtr, wva = dev.iloc[tr][d.week_col], dev.iloc[va][d.week_col]
         va_res = dev.iloc[va][[d.week_col, d.target_col]].assign(s=oof.iloc[va])
@@ -217,12 +197,94 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
         if mcfg["type"] == "scorecard":
             fold["n_model_features"] = len(m.features_)
         else:
-            best_iters.append(int(m.best_iteration_ or m.n_estimators))
+            fold["best_iteration"] = int(m.best_iteration_ or m.n_estimators)
+            best_iters.append(fold["best_iteration"])
         folds.append(fold)
         print(
             f"fold {k}: train {fold['train_weeks']} valid {fold['valid_weeks']} "
             f"AUC {fold['valid_auc']:.4f}"
         )
+        if on_fold is not None:
+            on_fold(k, fold)
+    return oof, folds, best_iters
+
+
+def prepare(
+    cfg: Config,
+    mcfg: dict,
+    exclude: tuple[str, ...] = (),
+    train_from_week: int | None = None,
+):
+    """Datos de un entrenamiento: lista de features (ADR-006), desarrollo y OOT.
+
+    - ``exclude``: patrones ``fnmatch`` de variables que se quitan (ablación, ADR-005).
+    - ``train_from_week``: fuerza la primera semana de desarrollo (por defecto, la del
+      artefacto, R4).
+    - ``monotone_constraints: auto`` en la config del modelo: vector del artefacto (semana 3).
+    """
+    d, split = cfg.data, cfg.split
+    flist_path = feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, mcfg["type"])
+    if not flist_path.is_file():
+        raise FileNotFoundError(
+            f"Falta {flist_path}: genera la lista con `credit-risk select-features` (ADR-006)"
+        )
+    flist = load_feature_list(flist_path)
+    if mcfg.get("monotone_constraints") in ("none", None):
+        mcfg["monotone_constraints"] = {}
+    elif mcfg.get("monotone_constraints") == "auto":
+        vec = flist.get("monotone_constraints") or [0] * len(flist["features"])
+        mcfg["monotone_constraints"] = {
+            f: c for f, c in zip(flist["features"], vec, strict=True) if c
+        }
+    df = load_training_frame(cfg, flist["features"])
+    candidates = select_model_features(df, d, cfg.leakage)  # R0: falla si hay tiempo absoluto
+    feats = resolve_model_features(candidates, flist)
+    dropped = [f for f in feats if any(fnmatch(f, pat) for pat in exclude)]
+    if exclude and not dropped:
+        raise ValueError(f"Ningún patrón de {exclude} coincide con alguna feature")
+    feats = [f for f in feats if f not in dropped]
+    if mcfg.get("monotone_constraints"):  # solo las de las variables que entran al modelo
+        mcfg["monotone_constraints"] = {
+            f: c for f, c in mcfg["monotone_constraints"].items() if f in feats
+        }
+    df = df.drop(columns=dropped)
+    print(f"{len(feats)} features de {flist_path} ({len(dropped)} excluidas)")
+
+    dev_idx, oot_idx = holdout_split(df[d.week_col], split.holdout_weeks)
+    dev, oot = df.iloc[dev_idx], df.iloc[oot_idx]
+    # R4 (ADR-006): con fuentes que aparecen a mitad del periodo, se entrena desde su aparición
+    start = int(flist.get("train_from_week", 0) if train_from_week is None else train_from_week)
+    dev = dev[dev[d.week_col] >= start]
+    print(f"desarrollo: semanas {start}–{int(dev[d.week_col].max())}, {len(dev):,} casos")
+    return flist_path, feats, dropped, dev, oot, start
+
+
+def train(
+    cfg: Config,
+    model_cfg_path: str | Path,
+    exclude: tuple[str, ...] = (),
+    train_from_week: int | None = None,
+    run_name: str | None = None,
+) -> dict[str, float]:
+    """Folds para varianza e hiperparámetros; modelo final + calibrador para el OOT (ADR-007).
+
+    - **Folds:** *expanding window* con embargo sobre [``train_from_week``, último
+      desarrollo]. Dan las métricas OOF y su dispersión entre folds; no puntúan el OOT.
+    - **Modelo final:** entrenado en ``final_train_weeks`` (10–66).
+    - **Calibrador (D4):** ajustado con los scores del modelo final en
+      ``split.calibration_weeks`` (69–76), que el modelo no ha visto.
+    - **OOT:** puntuado con el modelo final (métrica oficial, sobre el score bruto: solo
+      depende del orden) y con el calibrador (ECE y O/E, antes y después).
+
+    El reentreno con más semanas es solo para el envío a Kaggle y va aparte.
+    """
+    mcfg = load_yaml(model_cfg_path)
+    d, split = cfg.data, cfg.split
+    flist_path, feats, dropped, dev, oot, start = prepare(cfg, mcfg, exclude, train_from_week)
+    last_dev = int(dev[d.week_col].max())
+
+    # ---------------------------------------------------------------- folds (varianza)
+    oof, folds, best_iters = run_folds(cfg, mcfg, dev, feats)
     has_oof = oof.notna()
     metrics = score_metrics(
         dev.loc[has_oof, d.target_col], oof[has_oof], dev.loc[has_oof, d.week_col], "oof"
@@ -273,12 +335,14 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
         oot[[d.week_col, d.target_col]].assign(score=raw_oot), d.week_col, d.target_col
     )
 
-    run_name = f"{mcfg['name']}_{cfg.leakage.mode}"
+    run_name = run_name or f"{mcfg['name']}_{cfg.leakage.mode}"
     report = {
         "run_name": run_name,
         "model": mcfg["name"],
         "leakage_mode": cfg.leakage.mode,
         "final_model": {"train_weeks": f"{lo}-{hi}", "n_estimators": n_est},
+        "excluded": {"patterns": list(exclude), "features": dropped},
+        "monotone_constraints": mcfg.get("monotone_constraints") or {},
         "calibration": {
             "method": cal.method,
             "weeks": list(split.calibration_weeks or []),
@@ -320,6 +384,8 @@ def train(cfg: Config, model_cfg_path: str | Path) -> dict[str, float]:
                     "calibration_method": cal.method,
                     "calibration_weeks": str(split.calibration_weeks),
                     "feature_list_sha256": report["feature_list"]["sha256"],
+                    "excluded": ",".join(exclude) or "-",
+                    "n_monotone": len(mcfg.get("monotone_constraints") or {}),
                 }
             )
             mlflow.log_metrics(metrics)

@@ -13,6 +13,8 @@ demuestra criterio, no solo código.
 ## ADR-002 · Restricciones de monotonía en LightGBM
 - **Decisión:** imponer monotonía en variables con relación de negocio clara.
 - **Trade-off esperado:** posible pérdida pequeña de Gini a cambio de estabilidad y explicabilidad.
+- **Enmienda (2026-12-11, ADR-008):** las restricciones ya no se escriben a mano: se derivan de
+  la dirección de la WoE monótona, solo para tendencias claras y estables.
 
 ## ADR-003 · Eliminación de variables inestables (PSI > 0.25)
 - **Estado:** sustituida por ADR-006 (el PSI entre dos mitades del periodo no distingue un cambio
@@ -368,7 +370,7 @@ demuestra criterio, no solo código.
     comentado.
 - **Pendiente:**
   - Ventanas de las tablas depth 1.
-  - Protocolo de ablación de ADR-005 (semana 3).
+  - ~~Protocolo de ablación de ADR-005 (semana 3)~~: resuelto en ADR-008.
   - **Fairness:** las dos variables con más peso son la edad (`person_1_birth_259D_days_max`)
     y la antigüedad laboral. Hay que revisarlas en el análisis de la semana 4.
 - **Tests:**
@@ -378,3 +380,121 @@ demuestra criterio, no solo código.
   - `tests/test_train.py`: modelo final 10–66, calibrador sobre sus scores, MLflow y
     estabilidad por lotes.
   - `tests/test_build.py`: R1 en agregadas.
+
+## ADR-008 · LightGBM monotónico, tuning por estabilidad y ablación pre-registrada
+- **Fecha:** 2026-12-11 · **Estado:** aceptada.
+- **Contexto:** semana 3, en modo `strict` y con el mismo protocolo que ADR-007:
+  - modelo final entrenado en 10–66;
+  - calibrador Platt ajustado en 69–76 con sus scores;
+  - OOT 77–91 solo para evaluar;
+  - folds solo para varianza e hiperparámetros.
+
+  Las restricciones de monotonía de ADR-002 citaban variables que no existen en el dataset.
+- **Decisiones:**
+  1. **Restricciones de monotonía derivadas, no escritas a mano**
+     (`features/monotone.py`, `features.monotone`).
+     - **Dirección:** la de la WoE monótona de cada variable, calculada con los casos
+       informados. Una variable con ≤ 10 valores distintos usa un tramo por valor; los
+       cuantiles meterían una binaria con 80 % de ceros en un único tramo.
+     - **Solo tendencias claras:** Spearman ponderado entre el orden de los tramos (antes de
+       PAV) y la tasa de impago con |ρ| ≥ 0,8, y la misma dirección en los 4 bloques
+       temporales de 10–66.
+     - **Ventana:** solo las semanas del modelo final, nunca la calibración ni el OOT.
+     - **Dónde vive:** el vector, alineado con `features`, y la evidencia de cada variable están
+       en `artifacts/features_strict_gbdt.json`. La config del modelo lo lee con
+       `monotone_constraints: auto`.
+     - **Resultado:** de 236 variables, 135 restringidas (79 crecientes y 56 decrecientes).
+       Quedan libres 70 por tendencia débil (forma de U o plana), 10 cuya dirección cambia en
+       el tiempo y 21 sin tramos (un único valor informado, cuya señal está en el nulo).
+     - **Por qué:** una restricción bien puesta regulariza y hace explicable el modelo ("más
+       mora, más riesgo"). Una mal puesta es una hipótesis falsa que el modelo no puede
+       corregir, por eso solo se aplican las claras y estables.
+     - **Coste medido** (LightGBM tuneado, 236 variables, con y sin restricciones,
+       `configs/model_lgbm_tuned_nomono.yaml`):
+       - estabilidad OOT 0,6734 con restricciones frente a 0,6713 sin ellas (+0,0021), con
+         residuos semanales menores (0,034 frente a 0,038) y el mismo Gini medio (0,691 frente
+         a 0,690);
+       - en el OOF cuestan −0,0045 (0,622 frente a 0,626).
+
+       Pierden un poco dentro de la muestra y ganan un poco fuera de ella, el trade-off que
+       anticipaba ADR-002. Las diferencias son pequeñas: el argumento principal es la
+       explicabilidad sin coste de discriminación.
+  2. **Tuning con Optuna sobre los folds temporales** (`credit-risk tune`,
+     `models/tune.py`).
+     - **Objetivo:** `oof_stability`, la métrica oficial sobre las predicciones OOF de los 5
+       folds desde la semana 10.
+     - **Muestreo:** TPE con semilla, poda por mediana tras cada fold y como mucho 50 trials.
+       Los trials usan una submuestra sistemática de 500.000 casos; el modelo final se
+       reentrena con todos.
+     - **Trazabilidad:** un run padre en MLflow y un run anidado por trial.
+     - **Resultado:** 19 trials completos y 31 podados, en 6,6 h. El mejor (trial 28) da 0,6151
+       en la submuestra, con un rango de 0,609 a 0,615 entre los completos.
+     - **Configuración ganadora:** árboles grandes pero muy regularizados (`num_leaves` 142,
+       `min_child_samples` 2175, `feature_fraction` 0,29, L1 3,9).
+     - **Ganancia con todos los casos frente a la config base:** +0,0004 de estabilidad OOT,
+       dentro del ruido. El tuning no compensa su coste aquí: la estabilidad la deciden la
+       selección de variables y las restricciones, no los hiperparámetros.
+  3. **Ablación según el protocolo de ADR-005** (`configs/ablation.yaml`, `credit-risk
+     ablate`).
+     - **Cómo se compara:** cada bloque frente a la referencia (LightGBM tuneado con las 236
+       variables), con la misma semilla, folds, modelo final y calibrador.
+     - **Coste:** estabilidad OOT de la referencia (0,6734) − estabilidad sin el bloque.
+
+     | Bloque | Variables | Estab. OOT sin el bloque | Gini medio | Coste | Regla de ADR-005 |
+     |---|---|---|---|---|---|
+     | `firstquarter_103L` | 1 | 0,6735 | 0,6900 | −0,0001 | fuera del champion |
+     | Sospechosas de desfase (`review`/`fuga?`) | 21 | 0,6653 | 0,6821 | **+0,0081** | champion sin ellas; challenger con ellas |
+     | `tax_registry_*` | 0 | — | — | 0 | no está en el modelo (R0–R7 la quitaron) |
+     | `tax_registry_a_1` | 0 | — | — | 0 | ídem |
+     | Semana 0 sin `*_4187*` frente a semana 10 con él | 6 | 0,6732 | 0,6895 | +0,0001 | bloque fuera del champion |
+
+     - **El bloque 3, tal como se pre-registró, no es una configuración válida para R4.** Con
+       `train_from_week` = 0 entran variables que no existen hasta la semana 1, 3 o 10 (por
+       ejemplo `datelastinstal40dpd_247D_days`, que no pertenece a `*_4187*`). Se ejecutó tal
+       cual, para no cambiar el protocolo después de ver resultados, y su conclusión se lee
+       así: 10 semanas más de historia y el bloque `*_4187*` valen lo mismo (0,0001).
+     - **Para el champion manda R4 sobre las variables que quedan:** sin `*_4187*`,
+       `datelastinstal40dpd_247D_days` sigue fijando la semana 10.
+     - **Bloque 4 (`strict` frente a `competition`):** no se ejecuta en esta ronda. Es solo de
+       referencia y exige reconstruir el dataset en modo `competition`.
+  4. **Champion y challenger** (aplicando la regla, sin reinterpretarla):
+     - **Champion:** `lgbm_tuned`, `strict`, 209 variables (sin las 21 sospechosas ni
+       `*_4187*`), desde la semana 10, con 115 restricciones de monotonía activas.
+     - **Challenger:** `lgbm_tuned` con las 236 variables. Es **riesgo de modelo material**
+       documentado: +0,0078 de estabilidad OOT, +0,0076 de Gini medio, pendiente −0,0003 y
+       +0,0038 de AUC. Se paga con 21 variables cuya fuga por desfase de extracción no se pudo
+       descartar (ADR-006).
+     - Las sospechosas suben la métrica, y eso **no las absuelve**: el OOT tiene la misma
+       estructura de extracción que el desarrollo (ADR-005).
+- **Comparación en el OOT** (77–91; ECE y O/E tras recalibrar, entre paréntesis antes):
+
+  | | Scorecard | LightGBM base | LightGBM tuneado (challenger) | **Champion** |
+  |---|---|---|---|---|
+  | Variables | 25 | 236 | 236 | 209 |
+  | AUC | 0,798 | 0,849 | 0,850 | 0,846 |
+  | Gini medio | 0,586 | 0,690 | 0,691 | 0,683 |
+  | Pendiente | +0,0040 | +0,0022 | +0,0024 | +0,0027 |
+  | Estabilidad | 0,568 | 0,673 | 0,673 | **0,666** |
+  | ECE | 0,0044 (0,0092) | 0,0033 (0,0094) | 0,0034 (0,0097) | 0,0031 (0,0098) |
+  | O/E | 0,84 (0,70) | 0,87 (0,69) | 0,86 (0,69) | 0,87 (0,69) |
+  | AUC OOF (sd folds) | 0,768 (0,013) | 0,823 (0,009) | 0,823 (0,009) | 0,819 (0,008) |
+  | Estabilidad OOF | 0,508 | 0,621 | 0,622 | 0,615 |
+
+  - **El champion GBDT supera a la scorecard en 0,098 de estabilidad OOT.** La ventaja viene
+    del Gini (+0,10), no de una pendiente mejor: ambas pendientes son positivas, porque el
+    post-COVID es más fácil de discriminar (ADR-007).
+  - **Calibración:** igual que en la scorecard. El O/E queda en 0,87 tras recalibrar, porque el
+    impago sigue cayendo después de 69–76. Esto confirma el challenger de recalibración en
+    ventana móvil de la semana 5.
+- **Pendiente:**
+  - Ablación de la edad dentro del análisis de equidad (semana 4).
+  - Recalibración en ventana móvil (semana 5).
+  - Bloque 4, `strict` frente a `competition`, como referencia.
+- **Tests:**
+  - `tests/test_monotone.py`: direcciones solo para tendencias claras y estables, U, cambio de
+    signo, binarias y vector alineado en el artefacto.
+  - `tests/test_train.py`:
+    - LightGBM de extremo a extremo con `auto` y booleanas con nulos;
+    - monotonía de la predicción;
+    - tuning con trials anidados en MLflow y el límite de 50;
+    - regla de ablación y resolución de `@lag_suspects`.

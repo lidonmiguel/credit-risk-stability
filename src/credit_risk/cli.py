@@ -245,6 +245,33 @@ def _stability_reports(cfg):
     return table, provenance
 
 
+def _monotone(cfg, lf, sel, last_dev: int) -> tuple[dict[str, int], list[dict]]:
+    """Restricciones de monotonía con las semanas del modelo final (ADR-007), en submuestra."""
+    from dataclasses import asdict
+
+    import polars as pl
+
+    from credit_risk.features.monotone import derive_monotone
+    from credit_risk.models.train import final_train_weeks
+
+    d, m = cfg.data, cfg.features.monotone
+    lo, hi = final_train_weeks(cfg, sel.train_from_week, last_dev)
+    win = lf.filter(pl.col(d.week_col).is_between(lo, hi))
+    n = win.select(pl.len()).collect().item()
+    df = (
+        win.select(d.week_col, d.target_col, *sel.features)
+        .gather_every(max(1, n // m.sample))
+        .collect(engine="streaming")
+        .to_pandas()
+    )
+    constraints, evidence = derive_monotone(
+        df, sel.features, d.target_col, d.week_col, m.max_bins, m.min_bin_share, m.min_rho,
+        m.n_blocks,
+    )  # fmt: skip
+    print(f"monotonía (semanas {lo}–{hi}, {len(df):,} casos): {len(constraints)} restringidas")
+    return constraints, [asdict(e) for e in evidence]
+
+
 def cmd_select_features(args: argparse.Namespace) -> None:
     import polars as pl
 
@@ -275,6 +302,8 @@ def cmd_select_features(args: argparse.Namespace) -> None:
             cfg.leakage.mode,
             cfg.seed,
         )
+        if model_type == "gbdt":
+            sel.monotone, sel.monotone_evidence = _monotone(cfg, lf, sel, last_dev)
         out = write_feature_list(
             sel, feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, model_type), provenance
         )
@@ -289,7 +318,45 @@ def cmd_train(args: argparse.Namespace) -> None:
     cfg = load_config(args.config)
     if args.leakage_mode:
         cfg.leakage.mode = args.leakage_mode
-    train(cfg, args.model)
+    train(
+        cfg,
+        args.model,
+        exclude=tuple(args.exclude or ()),
+        train_from_week=args.train_from_week,
+        run_name=args.run_name,
+    )
+
+
+def cmd_tune(args: argparse.Namespace) -> None:
+    from credit_risk.config import load_config
+    from credit_risk.models.tune import tune, write_tuned_config, write_tuning_report
+
+    cfg = load_config(args.config)
+    if args.leakage_mode:
+        cfg.leakage.mode = args.leakage_mode
+    res = tune(cfg, args.model, args.trials)
+    name = f"tuning_{res['model']}_{cfg.leakage.mode}.json"
+    rep = write_tuning_report(res, Path(cfg.paths.reports) / "metrics" / name)
+    out = write_tuned_config(res, args.model, args.out)
+    print(f"mejor trial {res['best_trial']}: oof_stability {res['best_value']:.4f} -> {out}, {rep}")
+
+
+def cmd_ablate(args: argparse.Namespace) -> None:
+    import json
+
+    from credit_risk.config import load_config
+    from credit_risk.models.ablation import ablate
+
+    cfg = load_config(args.config)
+    if args.leakage_mode:
+        cfg.leakage.mode = args.leakage_mode
+    res = ablate(cfg, args.model, args.protocol, args.only or [])
+    out = Path(cfg.paths.reports) / "metrics" / f"ablation_{res['model']}_{cfg.leakage.mode}.json"
+    text = json.dumps(res, indent=2, ensure_ascii=False, default=float)
+    out.write_text(text + "\n", encoding="utf-8")
+    for r in res["blocks"]:
+        print(f"{r['block']:<24} coste {r['cost']:+.4f}  {r['decision']}")
+    print(f"-> {out}")
 
 
 def cmd_evaluate(args: argparse.Namespace) -> None:
@@ -312,13 +379,25 @@ def main() -> None:
         "stability": cmd_stability,
         "select-features": cmd_select_features,
         "train": cmd_train,
+        "tune": cmd_tune,
+        "ablate": cmd_ablate,
         "evaluate": cmd_evaluate,
         "drift": cmd_drift,
     }.items():
         p = sub.add_parser(name)
         p.add_argument("--config", default="configs/base.yaml")
-        if name == "train":
+        if name in ("train", "tune", "ablate"):
             p.add_argument("--model", default="configs/model_lgbm.yaml")
+        if name == "train":
+            p.add_argument("--exclude", action="append", help="patrón fnmatch (repetible)")
+            p.add_argument("--train-from-week", type=int, help="sobrescribe el del artefacto")
+            p.add_argument("--run-name", help="nombre del run y del JSON de métricas")
+        if name == "tune":
+            p.add_argument("--trials", type=int, help="≤ 50; por defecto, tuning.n_trials")
+            p.add_argument("--out", default="configs/model_lgbm_tuned.yaml")
+        if name == "ablate":
+            p.add_argument("--protocol", default="configs/ablation.yaml")
+            p.add_argument("--only", action="append", help="solo estos bloques (repetible)")
         if name == "select-features":
             p.add_argument(
                 "--model-type",
@@ -330,7 +409,7 @@ def main() -> None:
             p.add_argument("--batches", type=int, help="lotes de case_id (features.case_batches)")
         if name == "stability":
             p.add_argument("--batch-size", type=int, default=60, help="variables por lote")
-        if name in ("features", "stability", "select-features", "train"):
+        if name in ("features", "stability", "select-features", "train", "tune", "ablate"):
             p.add_argument(
                 "--leakage-mode",
                 choices=["strict", "competition"],

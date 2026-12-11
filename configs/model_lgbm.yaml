@@ -2,7 +2,7 @@ name: lgbm
 type: gbdt
 params:
   objective: binary
-  learning_rate: 0.03
+  learning_rate: 0.05
   num_leaves: 64
   max_depth: -1
   min_child_samples: 200
@@ -12,18 +12,36 @@ params:
   lambda_l1: 0.1
   lambda_l2: 10.0
   n_estimators: 3000
+  seed: 42            # misma semilla en folds, modelo final y ablaciones (ADR-005)
+  n_jobs: 8
   verbose: -1
-early_stopping_rounds: 200
+early_stopping_rounds: 100
 
-# Restricciones de monotonía: +1 = más valor → más riesgo; -1 = más valor → menos riesgo
-monotone_constraints:
-  max_dpd_last_12m: 1
-  num_rejected_prev_apps: 1
-  income_to_annuity: -1
-  years_employed: -1
+# Restricciones de monotonía derivadas de la WoE monótona (features/monotone.py): el vector
+# está en el artefacto de features de gbdt; solo las variables con tendencia clara y estable.
+# auto | none
+monotone_constraints: auto
 
 calibration:
-  method: isotonic     # isotonic | sigmoid
+  method: sigmoid      # Platt, ajustado en 69–76 con los scores del modelo final (ADR-007)
+
+# Tuning (credit-risk tune): objetivo oof_stability en los folds temporales desde
+# train_from_week. Presupuesto ≤ 50 trials. Learning rate fijo: el nº de árboles lo fija el
+# early stopping en cada fold y el modelo final usa su media.
+tuning:
+  n_trials: 50
+  sample: 500000       # casos de desarrollo (submuestra sistemática) por trial
+  fixed:
+    learning_rate: 0.05
+  space:
+    num_leaves: [int, 15, 255]
+    min_child_samples: [logint, 50, 5000]
+    feature_fraction: [float, 0.2, 0.9]
+    bagging_fraction: [float, 0.5, 1.0]
+    lambda_l1: [log, 0.001, 10.0]
+    lambda_l2: [log, 0.01, 100.0]
+    min_split_gain: [log, 0.0001, 1.0]
+    max_bin: [int, 31, 255]
 
 scoring:
   # Conversión PD → puntuación (convención de scorecards)

@@ -1,0 +1,26 @@
+# Protocolo de ablación PRE-REGISTRADO (ADR-005, fijado el 2026-12-09 antes de ver resultados).
+# No se edita después de ver resultados: umbral, bloques y regla son los del ADR.
+#
+# Coste de un bloque = estabilidad OOT (gini_stability) con el bloque − sin él, con la misma
+# validación, semilla y lista de variables salvo el bloque.
+# Regla: coste < threshold → el bloque queda fuera del champion.
+#        coste ≥ threshold → champion sin el bloque (strict) y challenger con él, documentado
+#        como riesgo de modelo material con la diferencia cuantificada.
+threshold: 0.005
+blocks:
+  # 1. Sospechosas de fuga por desfase (review "fuga?", ADR-006), empezando por firstquarter_103L
+  - name: lag_firstquarter_103L
+    exclude: [firstquarter_103L]
+  - name: lag_suspects
+    exclude: ["@lag_suspects"]   # las conservadas con "ablación de fuga" en el artefacto
+  # 2. Registro fiscal, en bloque y tax_registry_a_1 por separado
+  - name: tax_registry
+    exclude: ["tax_registry_*"]
+  - name: tax_registry_a_1
+    exclude: ["tax_registry_a_1_*"]
+  # 3. 10 semanas más de historia frente al bloque de comportamiento de pago *_4187*
+  - name: week0_without_4187
+    exclude: ["*_4187*"]
+    train_from_week: 0
+# 4. strict frente a competition: solo referencia (competition nunca es champion). Fuera del
+#    alcance de esta ronda: exige reconstruir el dataset en modo competition.
