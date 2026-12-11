@@ -278,3 +278,17 @@ def test_r1_applies_to_aggregated_relative_dates():
     assert not is_relative_time("days30_165L")  # recuento de consultas, no una fecha
     row = _row("applprev_1_campaign_days_sum", calendar_rho=0.95, psi_value_mean=0.4)
     assert _decide([row])["applprev_1_campaign_days_sum"].rule == "R1"
+
+
+def test_r5_tie_break_does_not_depend_on_report_order():
+    """Duplicados exactos (mismo Gini, |ρ| = 1): gana siempre el mismo, sea cual sea el orden."""
+    z = np.random.default_rng(1).normal(size=3000)
+    dev = pl.DataFrame({"x_sum": z, "x_min": z, "x_max": z})
+    rows = [_row(f, gini_mean=0.18030418060454903) for f in ("x_sum", "x_min", "x_max")]
+    winners = set()
+    for order in (rows, rows[::-1], [rows[1], rows[0], rows[2]]):
+        stab = pl.DataFrame(order, infer_schema_length=None)
+        winners.add(
+            tuple(select_stable_features(stab, dev, "gbdt", SEL, STAB, SPLIT, LAST_DEV).features)
+        )
+    assert winners == {("x_max",)}

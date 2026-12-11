@@ -209,16 +209,7 @@ features:
     redundancy_corr: 0.9      # R5: |Spearman| a partir del cual dos variables son redundantes
     corr_sample: 200000
     # Decisiones manuales: {variable: {action: keep|drop, reason: ...}}
-    overrides:
-      # Relojes en masa puntual (ADR-007): la referencia es un único valor que desaparece después.
-      # El PSI de valores no los ve (deciles de la referencia colapsados en un tramo) y R4 solo
-      # mira nulos. Pendiente: tramo propio para la masa puntual en el PSI.
-      credit_bureau_a_2_closed_pmts_dpd_303P_n_groups_pos:
-        action: drop
-        reason: "reloj: 0 en el 96 % de la referencia (historial cerrado inexistente antes de la semana 21) y en el 32 % al final"
-      applprev_1_postype_4733339M_nunique:
-        action: drop
-        reason: "reloj: 1 en el 100 % de la referencia y en el 30 % al final (nueva categoría de postype)"
+    overrides: {}
 
 monitoring:
   psi_bins: 10

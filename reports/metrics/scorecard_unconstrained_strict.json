@@ -6,6 +6,11 @@
     "train_weeks": "10-66",
     "n_estimators": null
   },
+  "excluded": {
+    "patterns": [],
+    "features": []
+  },
+  "monotone_constraints": {},
   "calibration": {
     "method": "sigmoid",
     "weeks": [
@@ -121,7 +126,7 @@
   },
   "feature_list": {
     "path": "artifacts/features_strict_scorecard.json",
-    "sha256": "06bab600ccf77416f7035a77e01cc8fa2f067521885c0e35fecf74949dc4a7d5"
+    "sha256": "18313b6165399147224c756e079c55905d642befee8c142a01be489da0fd06ef"
   },
   "coefficients": [
     {
@@ -390,7 +395,7 @@
       "selected": false
     },
     {
-      "feature": "person_1_empl_employedfrom_271D_days_mean",
+      "feature": "person_1_empl_employedfrom_271D_days_max",
       "step": "iv",
       "reason": "IV < 0.02",
       "selected": false

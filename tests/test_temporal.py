@@ -441,3 +441,35 @@ def test_stability_lag_action_review_or_drop():
         for a in ("drop", "review")
     }
     assert flags == {"drop": "drop", "review": "review"}
+
+
+def test_psi_point_mass_gets_its_own_bin():
+    """Referencia casi toda 0: un desplazamiento hacia positivos debe verse en el PSI."""
+    rng = np.random.default_rng(11)
+    n = 5000
+    week = np.repeat([0, 1], n)
+    ref = np.where(rng.random(n) < 0.96, 0.0, rng.exponential(3, n))
+    cur = np.where(rng.random(n) < 0.35, 0.0, rng.exponential(3, n))
+    out = tm.weekly_psi(pl.DataFrame({"WEEK_NUM": week, "x": np.r_[ref, cur]}), ["x"], [0])
+    assert out.filter(pl.col("week") == 1)["psi_value"][0] > 1
+    idx, n_cat = tm._bin_numeric(np.r_[ref, cur], ref, 10)
+    assert len(np.unique(idx[:n][ref == 0])) == 1  # el 0 tiene un tramo...
+    assert not np.isin(idx[:n][ref > 0], idx[:n][ref == 0]).any()  # ...que no comparte
+
+
+def test_psi_low_cardinality_is_categorical():
+    """``nunique`` = 1 en toda la referencia: la aparición del 2 cuenta como deriva y un
+    valor nunca visto cae en el tramo "otro"."""
+    week = np.repeat([0, 1], 1000)
+    x = np.r_[np.ones(1000), np.where(np.arange(1000) < 300, 2.0, 1.0)]
+    out = tm.weekly_psi(pl.DataFrame({"WEEK_NUM": week, "x": x}), ["x"], [0])
+    assert out.filter(pl.col("week") == 1)["psi_value"][0] > 1
+    idx, n_cat = tm._bin_numeric(np.array([1.0, 2.0, 7.0, np.nan]), np.array([1.0, 2.0]), 10)
+    assert n_cat == 4 and list(idx) == [0, 1, 2, 3]
+
+
+def test_psi_continuous_without_masses_uses_quantiles():
+    ref = np.random.default_rng(0).normal(size=10_000)
+    idx, n_cat = tm._bin_numeric(ref, ref, 10)
+    assert n_cat == 11  # 10 cuantiles + nulo
+    assert np.bincount(idx, minlength=n_cat)[:10] == pytest.approx(np.full(10, 1000), abs=2)

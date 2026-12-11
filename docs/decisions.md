@@ -277,11 +277,30 @@ demuestra criterio, no solo código.
        final. R4 no lo ve (no son nulos) y el PSI de valores da 0,0: los deciles de una
        referencia que es una masa puntual colapsan en un solo tramo, que también recoge los
        positivos. Pasa lo mismo con `applprev_1_postype_4733339M_nunique` (1 en el 100 % → 30 %).
-     - Ambos se descartan con `features.selection.overrides`, con el motivo documentado.
-     - **Propuesta pendiente de aprobación:** dar un tramo propio a la masa puntual en el PSI
-       (`searchsorted(side="left")`). Con ella, su PSI de valores pasa de 0,0 a 2,16 y 4,76, y
-       R2 los descartaría sin intervención manual. Exige regenerar también la tabla de las
-       estáticas.
+     - **Resuelto (aprobado el 2026-12-11), PSI con tramos propios para las masas puntuales**
+       (`monitoring.temporal._bin_numeric`), sin overrides manuales:
+       - todo valor con ≥ 1/`psi_bins` de la referencia tiene su propio tramo;
+       - la parte continua restante se reparte por cuantiles;
+       - las variables con ≤ `psi_bins` valores distintos usan PSI categórico (más un tramo
+         "otro valor").
+
+       Ambos relojes caen ahora por R2 (`psi_mean`, `psi_max`). El test
+       `test_point_mass_clocks_drop_by_r2_without_overrides` lo comprueba sin overrides.
+     - **Efecto al regenerar las dos tablas:**
+       - Estáticas: 1 cambio de flag de 201. `pmtnum_254L` pasa de review a drop (Gini 0,11;
+         PSI medio de 0,250 a 0,268, justo por encima del umbral).
+       - Agregadas: 7 cambios de 919 (376 drop, 303 review, 240 keep).
+         - Pasan de review a drop los 2 relojes y 3 variables más del historial cerrado
+           (`a_2_closed_n_max` y `pmts_year_507T_months_{min,max}_max`).
+         - Pasan de keep a review `applprev_1_rejectreason_755M_nunique` y
+           `deposit_1_contractenddate_991D_days_sum`.
+       - Ninguna variable con Gini ≥ 0,20 pasa a drop: el máximo es 0,17.
+     - **Defecto destapado al regenerar, corregido: el desempate de R5.** Entre duplicados
+       exactos (mismo Gini, |ρ| = 1, p. ej. `person_1_birth_259D_days_min`, `_max` y `_sum` cuando hay
+       una sola persona por caso), el ganador dependía del orden de las filas del informe.
+       - Ahora desempata por nombre (`test_r5_tie_break_does_not_depend_on_report_order`).
+       - 2 de las 25 variables de la scorecard cambian de nombre, no de valores, y por eso se
+         reentrena.
   4. **Pipeline por lotes de `case_id`** (`features.case_batches` = 8): la política anti-fuga y
      los agregados de un caso solo dependen de sus filas. Cada lote se procesa por separado y el
      dataset se escribe en partes: `data/processed/{split}_features_{modo}/part-*.parquet`, con
@@ -342,16 +361,15 @@ demuestra criterio, no solo código.
   sigue bajando después de la ventana de calibración (O/E 1,00 en 69–76). Hay que monitorizarlo
   y recalibrar periódicamente (semana 5).
 - **Resultados (strict):**
-  - **Agregadas:** 919 variables, con 371 drop, 306 review y 242 keep.
-  - **Listas:** 186 variables en la scorecard y 238 en el GBDT; `train_from_week` = 10.
+  - **Agregadas:** 919 variables, con 376 drop, 303 review y 240 keep (con el PSI de masas puntuales).
+  - **Listas:** 186 variables en la scorecard y 236 en el GBDT; `train_from_week` = 10.
   - **Historial cerrado (`a_2_closed`):** cobertura del 4 % en la referencia y del 90 % al
     final, apareciendo en la semana 21. R4 lo descarta (56 semanas < 62), salvo el recuento ya
     comentado.
 - **Pendiente:**
-  - Aprobar el tramo propio para la masa puntual en el PSI (decisión 3).
   - Ventanas de las tablas depth 1.
   - Protocolo de ablación de ADR-005 (semana 3).
-  - **Fairness:** las dos variables con más peso son la edad (`person_1_birth_259D_days_mean`)
+  - **Fairness:** las dos variables con más peso son la edad (`person_1_birth_259D_days_max`)
     y la antigüedad laboral. Hay que revisarlas en el análisis de la semana 4.
 - **Tests:**
   - `tests/test_aggregate.py`: dos niveles, códigos de relleno, recuentos nulos frente a 0.

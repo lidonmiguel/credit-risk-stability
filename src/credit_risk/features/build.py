@@ -129,6 +129,9 @@ class FeatureSelection:
     leakage_mode: str
     decisions: list[Decision]
     meta: dict[str, Any] = field(default_factory=dict)
+    # GBDT: {feature: ±1} solo para tendencias monótonas claras (features/monotone.py)
+    monotone: dict[str, int] = field(default_factory=dict)
+    monotone_evidence: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def features(self) -> list[str]:
@@ -365,14 +368,16 @@ def redundancy_filter(
     """R5: entre las conservadas, descarta las redundantes con una de más Gini.
 
     Orden de preferencia: primero las de ``psi_max`` < ``psi_drop`` (sin picos de deriva),
-    después las demás; dentro de cada grupo, por Gini medio descendente. Se recorre en ese
+    después las demás; dentro de cada grupo, por Gini medio descendente y, a igualdad de Gini
+    (duplicados exactos, p. ej. ``min`` y ``sum`` de una tabla con un registro por caso), por
+    nombre: el resultado no depende del orden de las filas del informe. Se recorre en ese
     orden y una variable se descarta si su |Spearman| con alguna ya elegida es ≥ ``threshold``.
     """
 
-    def key(d: Decision) -> tuple[int, float]:
+    def key(d: Decision) -> tuple[int, float, str]:
         psi_max = d.evidence.get("psi_max")
         spiky = psi_max is not None and psi_max >= psi_drop
-        return (int(spiky), -(d.evidence.get("gini_mean") or 0.0))
+        return (int(spiky), -round(d.evidence.get("gini_mean") or 0.0, 9), d.feature)
 
     kept: list[str] = []
     out = {id(d): d for d in decisions}
@@ -465,6 +470,11 @@ def write_feature_list(
         "features": selection.features,
         # R4: el modelo se entrena desde aquí (fuentes que aparecen a mitad del periodo)
         "train_from_week": selection.train_from_week,
+        # Vector de monotonía en el orden de ``features`` (0 = libre) y su evidencia
+        "monotone_constraints": [selection.monotone.get(f, 0) for f in selection.features],
+        "monotone_evidence": [
+            {k: _jsonable(v) for k, v in e.items()} for e in selection.monotone_evidence
+        ],
         "decisions": [
             {**asdict(d), "evidence": {k: _jsonable(v) for k, v in d.evidence.items()}}
             for d in selection.decisions

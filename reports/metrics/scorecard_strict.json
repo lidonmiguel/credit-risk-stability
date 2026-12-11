@@ -6,6 +6,11 @@
     "train_weeks": "10-66",
     "n_estimators": null
   },
+  "excluded": {
+    "patterns": [],
+    "features": []
+  },
+  "monotone_constraints": {},
   "calibration": {
     "method": "sigmoid",
     "weeks": [
@@ -121,16 +126,16 @@
   },
   "feature_list": {
     "path": "artifacts/features_strict_scorecard.json",
-    "sha256": "06bab600ccf77416f7035a77e01cc8fa2f067521885c0e35fecf74949dc4a7d5"
+    "sha256": "18313b6165399147224c756e079c55905d642befee8c142a01be489da0fd06ef"
   },
   "coefficients": [
     {
-      "feature": "person_1_birth_259D_days_min",
+      "feature": "person_1_birth_259D_days_max",
       "coef": -0.798330910512304,
       "iv": 0.08808831068669265
     },
     {
-      "feature": "person_1_empl_employedfrom_271D_days_mean",
+      "feature": "person_1_empl_employedfrom_271D_days_max",
       "coef": -0.7411017491846948,
       "iv": 0.0505191526547378
     },
@@ -408,7 +413,7 @@
       "selected": false
     },
     {
-      "feature": "applprev_1_credacc_actualbalance_314A_mean",
+      "feature": "applprev_1_credacc_transactions_402L_min",
       "step": "iv",
       "reason": "IV < 0.02",
       "selected": false
@@ -420,7 +425,7 @@
       "selected": false
     },
     {
-      "feature": "applprev_1_credacc_transactions_402L_min",
+      "feature": "applprev_1_credacc_actualbalance_314A_mean",
       "step": "iv",
       "reason": "IV < 0.02",
       "selected": false
@@ -750,7 +755,7 @@
       "selected": false
     },
     {
-      "feature": "numberofqueries_373L",
+      "feature": "days360_512L",
       "step": "corr",
       "reason": "|ρ| 0.72 > 0.7 con days120_123L",
       "selected": false
@@ -1158,7 +1163,7 @@
       "selected": false
     },
     {
-      "feature": "person_1_birth_259D_days_min",
+      "feature": "person_1_birth_259D_days_max",
       "step": "stepwise",
       "reason": "entra (LR 2307.9)",
       "selected": true
@@ -1248,13 +1253,13 @@
       "selected": false
     },
     {
-      "feature": "applprev_1_tenor_203L_std",
+      "feature": "applprev_1_pmtnum_8L_std",
       "step": "stepwise",
       "reason": "invierte el signo de maxdpdlast24m_143P, pctinstlsallpaidearl3d_427L, maxdpdlast6m_474P",
       "selected": false
     },
     {
-      "feature": "person_1_empl_employedfrom_271D_days_mean",
+      "feature": "person_1_empl_employedfrom_271D_days_max",
       "step": "stepwise",
       "reason": "entra (LR 928.6)",
       "selected": true
