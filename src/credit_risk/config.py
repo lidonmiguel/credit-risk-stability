@@ -17,6 +17,7 @@ class Paths(BaseModel):
     reports: Path
     schema_path: Path = Path("artifacts/schema.json")  # contrato de entrada (versionado)
     artifacts: Path = Path("artifacts")  # listas de features versionadas (ADR-006)
+    models: Path = Path("models")  # modelo final, calibrador y predicciones (no versionado)
 
 
 class DataCfg(BaseModel):
@@ -31,6 +32,9 @@ class DataCfg(BaseModel):
     record_splits: dict[str, dict[str, list[str]]] = {}
     # Códigos de relleno de las categóricas que significan "sin dato" (no son una categoría)
     missing_codes: list[str] = []
+    # Diccionario oficial y pares cuyas descripciones vienen intercambiadas (01_eda §c)
+    definitions_path: Path = Path("data/raw/feature_definitions.csv")
+    definition_swaps: list[tuple[str, str]] = []
 
 
 class SplitCfg(BaseModel):
@@ -87,6 +91,9 @@ class SelectionCfg(BaseModel):
     redundancy_corr: float = 0.9
     corr_sample: int = 200_000
     overrides: dict[str, FeatureOverride] = {}
+    # R0: atributos protegidos (columnas base). Nunca son input del modelo, en ninguna
+    # agregación; se usan solo para medir el impacto en equidad (semana 4)
+    protected_attributes: list[str] = []
 
 
 class TwoLevelSpec(BaseModel):
@@ -197,6 +204,16 @@ class TrackingCfg(BaseModel):
     registered_model: str = "credit-risk-pd"
 
 
+class StrategyCfg(BaseModel):
+    """Corte de negocio (semana 4): fijado en la ventana de calibración y aplicado al OOT."""
+
+    approval_rate: float = 0.80  # aprobación automática en la ventana de calibración
+    review_rate: float = 0.10  # franja siguiente: revisión manual
+    base_score: float = 600  # convención de scorecard para las bandas de score
+    base_odds: float = 50
+    pdo: float = 20
+
+
 class Config(BaseModel):
     project: str
     seed: int = 42
@@ -207,6 +224,7 @@ class Config(BaseModel):
     leakage: LeakageCfg = LeakageCfg()
     monitoring: MonitoringCfg
     tracking: TrackingCfg
+    strategy: StrategyCfg = StrategyCfg()
 
 
 def load_yaml(path: str | Path) -> dict[str, Any]:

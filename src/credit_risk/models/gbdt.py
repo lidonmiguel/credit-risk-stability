@@ -7,6 +7,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+# "basic": el único método que, en LightGBM 4.7 y con estos datos, deja las predicciones
+# monótonas. Con "advanced" las curvas ICE violaban 102 de las 114 restricciones del champion
+# y con "intermediate", 6 (ADR-009); "basic" cuesta 0 de AUC OOT. Lo vigila check_monotone en
+# el notebook 05.
+MONOTONE_METHOD = "basic"
+
 
 def monotone_vector(features: list[str], constraints: dict[str, int]) -> list[int]:
     """Traduce el diccionario de la config al vector que espera LightGBM."""
@@ -28,7 +34,7 @@ def fit_lgbm(
     n_estimators = params.pop("n_estimators", 3000)
     if monotone:
         params["monotone_constraints"] = monotone_vector(list(X_train.columns), monotone)
-        params["monotone_constraints_method"] = "advanced"
+        params["monotone_constraints_method"] = MONOTONE_METHOD
 
     model = lgb.LGBMClassifier(n_estimators=n_estimators, **params)
     model.fit(
@@ -58,7 +64,7 @@ def fit_lgbm_fixed(
     params.pop("n_estimators", None)
     if monotone:
         params["monotone_constraints"] = monotone_vector(list(X_train.columns), monotone)
-        params["monotone_constraints_method"] = "advanced"
+        params["monotone_constraints_method"] = MONOTONE_METHOD
     return lgb.LGBMClassifier(n_estimators=n_estimators, **params).fit(X_train, y_train)
 
 
@@ -71,3 +77,47 @@ def feature_importance(model, kind: str = "gain") -> pd.DataFrame:
         .assign(share=lambda d: d[kind] / np.sum(d[kind]))
         .reset_index(drop=True)
     )
+
+
+def ice_curves(model, X: pd.DataFrame, feature: str, grid: np.ndarray) -> np.ndarray:
+    """ICE: margen (log-odds) de cada fila de ``X`` al recorrer ``feature`` por ``grid``.
+
+    Devuelve una matriz filas × puntos del grid; su media por columnas es el PDP.
+    """
+    out = np.empty((len(X), len(grid)))
+    Xg = X.copy()
+    for j, v in enumerate(grid):
+        Xg[feature] = v
+        out[:, j] = model.predict(Xg, raw_score=True)
+    return out
+
+
+def check_monotone(
+    model, X: pd.DataFrame, constraints: dict[str, int], n_grid: int = 25, tol: float = 1e-9
+) -> pd.DataFrame:
+    """Verifica que las predicciones respetan **cada** restricción activa.
+
+    Para cada variable restringida, curvas ICE sobre un grid de sus cuantiles (en las filas de
+    ``X``): con +1 el margen no puede bajar al subir el valor, con −1 no puede subir. Cuenta
+    las filas con alguna violación mayor que ``tol``. Comprueba el modelo entrenado, no la
+    configuración: si LightGBM ignorase una restricción, aquí se vería.
+    """
+    rows = []
+    for f, sign in constraints.items():
+        vals = X[f].dropna().to_numpy()
+        if len(np.unique(vals)) < 2:
+            rows.append({"feature": f, "constraint": sign, "n_rows": 0, "violations": 0})
+            continue
+        grid = np.unique(np.quantile(vals, np.linspace(0, 1, n_grid)))
+        diffs = np.diff(ice_curves(model, X, f, grid), axis=1) * sign
+        bad = (diffs < -tol).any(axis=1)
+        rows.append(
+            {
+                "feature": f,
+                "constraint": sign,
+                "n_rows": len(X),
+                "violations": int(bad.sum()),
+                "worst": float(diffs.min()),
+            }
+        )
+    return pd.DataFrame(rows)

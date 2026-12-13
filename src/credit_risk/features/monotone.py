@@ -4,9 +4,10 @@ La dirección de cada variable es la de su WoE monótona (``WoEBinner(monotonic=
 +1 si al subir el valor sube la tasa de impago, −1 si baja. Solo se restringe una variable
 cuando la tendencia es **clara**; el resto queda libre (0):
 
-1. **Tendencia global:** Spearman ponderado (por casos) entre el orden de los tramos por
-   cuantiles —antes de PAV, que fuerza la monotonía y la haría trivial— y su tasa de impago,
-   con ``|ρ| ≥ min_rho``. Una U o una relación plana no pasan.
+1. **Tendencia global:** Spearman ponderado (por casos) entre el orden de los tramos de
+   ``features.binning`` (los de la WoE y el PSI) —antes de PAV, que fuerza la monotonía y la
+   haría trivial— y su tasa de impago, con ``|ρ| ≥ min_rho``. Una U o una relación plana no
+   pasan.
 2. **Estable en el tiempo:** la pendiente tiene el mismo signo que la dirección global en cada
    uno de ``n_blocks`` bloques de semanas consecutivas. Una restricción que solo es cierta en
    parte del periodo es una hipótesis falsa que el modelo no puede corregir.
@@ -24,6 +25,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from credit_risk.features.binning import fit_bins
 from credit_risk.features.woe import WoEBinner
 
 
@@ -74,28 +76,25 @@ def derive_monotone(
     weeks = df[week_col].to_numpy()
     edges_w = np.quantile(weeks, np.linspace(0, 1, n_blocks + 1))
     block = np.clip(np.searchsorted(edges_w, weeks, side="right") - 1, 0, n_blocks - 1)
-    mono = WoEBinner(max_bins=max_bins, min_bin_share=min_bin_share, monotonic=True)
     constraints, evidence = {}, []
     for f in features:
-        x = df[f].astype(float)
-        known = x.notna().to_numpy()
-        xv, yk, bk = x.to_numpy()[known], y[known], block[known]
-        uniq = np.unique(xv)
-        if len(uniq) < 2:
-            evidence.append(MonotoneEvidence(f, 0, None, len(uniq), [], 0, "sin_tramos"))
+        x = df[f].to_numpy(dtype=float)
+        known = ~np.isnan(x)
+        xv, yk, bk = x[known], y[known], block[known]
+        if len(np.unique(xv)) < 2:
+            evidence.append(
+                MonotoneEvidence(f, 0, None, int(len(np.unique(xv))), [], 0, "sin_tramos")
+            )
             continue
-        if len(uniq) <= max_bins:
-            # baja cardinalidad (binarias, recuentos): un tramo por valor. Los cuantiles
-            # colapsarían una binaria con 80 % de ceros en un único tramo.
-            k, bins = len(uniq), np.searchsorted(uniq, xv)
-            direction = _slope_sign(bins, yk, k)
-        else:
-            # WoE monótona sobre los casos informados: el tramo nulo no tiene orden, y con
-            # min_bin_share sobre el total una variable con 90 % de nulos colapsaría en un tramo
-            xk = x[known]
-            _, direction = mono._monotonic_edges(xk, pd.Series(yk, index=xk.index))
-            edges = mono._quantile_edges(x)
-            k, bins = len(edges) - 1, np.digitize(xv, edges[1:-1])
+        # Los mismos tramos que la WoE y el PSI (features.binning), en orden de valor. La WoE
+        # monótona se ajusta solo con los casos informados: el tramo nulo no tiene orden, y
+        # con min_bin_share sobre el total una variable con 90 % de nulos colapsaría.
+        bins_def = fit_bins(xv, max_bins)
+        rank = np.empty(bins_def.n_value, dtype=np.int64)
+        rank[bins_def.order()] = np.arange(bins_def.n_value)
+        k, bins = bins_def.n_value, rank[bins_def.assign(xv)]
+        woe = WoEBinner(max_bins, min_bin_share, monotonic=True)
+        direction = woe.fit(pd.DataFrame({f: xv}), yk).direction_[f]
         if direction == 0 or k < 2:
             evidence.append(MonotoneEvidence(f, 0, None, k, [], 0, "sin_tramos"))
             continue

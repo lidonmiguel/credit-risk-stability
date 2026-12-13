@@ -1,34 +1,14 @@
 {
-  "run_name": "champion_lgbm_tuned_strict",
-  "model": "lgbm_tuned",
-  "leakage_mode": "strict",
+  "run_name": "lgbm_champion_competition",
+  "model": "lgbm_champion",
+  "leakage_mode": "competition",
   "final_model": {
     "train_weeks": "10-66",
-    "n_estimators": 428
+    "n_estimators": 476
   },
   "excluded": {
     "patterns": [
-      "days360_512L",
-      "firstquarter_103L",
-      "credamount_770A",
-      "totalsettled_863A",
-      "clientscnt_887L",
-      "applicationscnt_464L",
-      "credit_bureau_a_1_residualamount_856A_min",
-      "credit_bureau_a_1_residualamount_856A_std",
-      "credit_bureau_a_1_credlmt_935A_min",
-      "credit_bureau_a_1_instlamount_768A_min",
-      "credit_bureau_a_1_credlmt_935A_mean",
-      "credit_bureau_a_1_instlamount_768A_mean",
-      "applprev_1_district_544M_nunique",
-      "applprev_1_dtlastpmtallstes_3545839D_days_std",
-      "credit_bureau_a_1_dateofcredstart_739D_days_min",
-      "applprev_1_isbidproduct_390L_std",
-      "person_1_empl_industry_691L_nunique",
-      "person_1_familystate_447L_nunique",
-      "applprev_1_credacc_transactions_402L_std",
-      "applprev_1_annuity_853A_min",
-      "credit_bureau_a_1_totaloutstanddebtvalue_39A_min",
+      "@lag_suspects",
       "*_4187*"
     ],
     "features": [
@@ -62,7 +42,6 @@
     ]
   },
   "monotone_constraints": {
-    "numpmtchanneldd_318L": -1,
     "currdebtcredtyperange_828A": 1,
     "annuity_780A": 1,
     "riskassesment_940T": -1,
@@ -97,14 +76,16 @@
     "numinstunpaidmax_3546851L": 1,
     "maxdpdinstlnum_3546846P": -1,
     "numactivecredschannel_414L": 1,
+    "clientscnt_1022L": 1,
     "clientscnt_533L": 1,
-    "numnotactivated_1143L": 1,
     "days180_256L": 1,
     "days120_123L": 1,
+    "maxdpdfrom6mto36m_3546853P": 1,
     "days30_165L": 1,
     "maxdebt4_972A": -1,
-    "opencred_647L": 1,
-    "posfstqpd30lastmonth_3976962P": 1,
+    "secondquarter_766L": 1,
+    "fourthquarter_440L": 1,
+    "homephncnt_628L": -1,
     "applprev_1_profession_152M_nunique": 1,
     "applprev_1_maxdpdtolerance_577P_std": 1,
     "credit_bureau_a_2_active_pmts_dpd_1073P_pos_share_mean": 1,
@@ -142,7 +123,6 @@
     "applprev_1_inittransactioncode_279L_nunique": 1,
     "applprev_1_firstnonzeroinstldate_307D_days_std": -1,
     "applprev_1_dtlastpmtallstes_3545839D_days_mean": -1,
-    "applprev_1_pmtnum_8L_min": 1,
     "applprev_1_credamount_590A_sum": 1,
     "applprev_1_credacc_transactions_402L_mean": 1,
     "applprev_2_n_groups": 1,
@@ -154,10 +134,10 @@
     "deposit_1_n_records": -1,
     "applprev_1_credamount_590A_mean": 1,
     "applprev_2_conts_type_509L_nunique_max": -1,
-    "deposit_1_amount_416A_min": -1,
     "applprev_1_byoccupationinc_3656910L_mean": -1,
     "applprev_1_currdebt_94A_mean": 1,
     "applprev_1_byoccupationinc_3656910L_sum": -1,
+    "credit_bureau_a_2_active_collater_valueofguarantee_1124L_max_mean": -1,
     "person_1_type_25L_nunique": 1,
     "applprev_1_education_1138M_nunique": 1,
     "applprev_1_rejectreason_755M_nunique": 1,
@@ -168,12 +148,11 @@
     "credit_bureau_a_1_totalamount_996A_std": -1,
     "applprev_1_dtlastpmt_581D_days_sum": -1,
     "credit_bureau_a_1_numberofcontrsvalue_358L_max": -1,
+    "credit_bureau_a_1_numberofinstls_320L_mean": -1,
     "credit_bureau_a_1_instlamount_768A_std": 1,
     "applprev_2_n_max": -1,
     "applprev_1_mainoccupationinc_437A_sum": 1,
-    "applprev_1_credacc_transactions_402L_min": 1,
     "credit_bureau_a_1_monthlyinstlamount_332A_std": -1,
-    "person_1_persontype_1072L_std": 1,
     "applprev_2_credacc_cards_status_52L_nunique_mean": -1,
     "credit_bureau_a_1_dateofcredend_289D_days_mean": 1,
     "applprev_1_downpmt_134A_std": -1
@@ -185,35 +164,35 @@
       76
     ],
     "params": {
-      "intercept": -0.1697558959534086,
-      "slope": 1.036872867355055
+      "intercept": -0.23118861724080284,
+      "slope": 1.0110541463862934
     }
   },
   "metrics": {
-    "oof_stability": 0.6147328146738589,
-    "oof_mean_gini": 0.6317580450786857,
-    "oof_slope": 0.00017426987093316332,
-    "oof_resid_std": 0.0340504608096537,
+    "oof_stability": 0.6151333225778205,
+    "oof_mean_gini": 0.6321062787924785,
+    "oof_slope": 0.00014250249885503012,
+    "oof_resid_std": 0.03394591242931589,
     "oof_n_weeks": 50.0,
-    "oof_auc": 0.8169152686900605,
-    "oof_ks": 0.4806688587308129,
-    "fold_auc_mean": 0.8190963394092348,
-    "fold_auc_sd": 0.008261617926429307,
-    "oot_stability": 0.6656486951323025,
-    "oot_mean_gini": 0.6829046073565314,
-    "oot_slope": 0.0026880100904990464,
-    "oot_resid_std": 0.0345118244484576,
+    "oof_auc": 0.8174195739689918,
+    "oof_ks": 0.48202884806590884,
+    "fold_auc_mean": 0.8194783473663602,
+    "fold_auc_sd": 0.008325305904304647,
+    "oot_stability": 0.6690382571331271,
+    "oot_mean_gini": 0.6855395013913985,
+    "oot_slope": 0.002242673591916331,
+    "oot_resid_std": 0.03300248851654274,
     "oot_n_weeks": 15.0,
-    "oot_auc": 0.8456838182617017,
-    "oot_ks": 0.536384057440941,
-    "oot_raw_ece": 0.009831826922346344,
-    "oot_raw_oe": 0.6851690486524125,
-    "oot_ece": 0.0031394639116015324,
-    "oot_oe": 0.8720494727588831,
-    "calwin_raw_ece": 0.006411539839198729,
-    "calwin_raw_oe": 0.7839831013932433,
-    "calwin_ece": 0.0007961452224127966,
-    "calwin_oe": 1.0000545161196974,
+    "oot_auc": 0.8463796949145672,
+    "oot_ks": 0.5398317037475462,
+    "oot_raw_ece": 0.009213823181055718,
+    "oot_raw_oe": 0.6990019307912965,
+    "oot_ece": 0.0028380002093928115,
+    "oot_oe": 0.8828970228768748,
+    "calwin_raw_ece": 0.0060511751276046645,
+    "calwin_raw_oe": 0.7936187186461181,
+    "calwin_ece": 0.0008208543237855708,
+    "calwin_oe": 1.0034795592675378,
     "n_features": 209.0,
     "train_from_week": 10.0,
     "n_dev": 1206979.0,
@@ -228,9 +207,9 @@
       "valid_weeks": "27-36",
       "n_train": 261387,
       "n_valid": 226107,
-      "valid_auc": 0.8195173317619197,
-      "valid_mean_gini": 0.6389421968025957,
-      "best_iteration": 355
+      "valid_auc": 0.8201821185140364,
+      "valid_mean_gini": 0.6402650321208645,
+      "best_iteration": 371
     },
     {
       "fold": 1,
@@ -238,9 +217,9 @@
       "valid_weeks": "37-46",
       "n_train": 480910,
       "n_valid": 229555,
-      "valid_auc": 0.8091347524409584,
-      "valid_mean_gini": 0.6184210854874255,
-      "best_iteration": 372
+      "valid_auc": 0.8085086559568373,
+      "valid_mean_gini": 0.6171721699819488,
+      "best_iteration": 347
     },
     {
       "fold": 2,
@@ -248,9 +227,9 @@
       "valid_weeks": "47-56",
       "n_train": 707168,
       "n_valid": 246747,
-      "valid_auc": 0.8187781966042064,
-      "valid_mean_gini": 0.6337558154896415,
-      "best_iteration": 473
+      "valid_auc": 0.8197324250573942,
+      "valid_mean_gini": 0.6355600413615312,
+      "best_iteration": 505
     },
     {
       "fold": 3,
@@ -258,9 +237,9 @@
       "valid_weeks": "57-66",
       "n_train": 969551,
       "n_valid": 133506,
-      "valid_auc": 0.8141981286180814,
-      "valid_mean_gini": 0.6165692912326934,
-      "best_iteration": 492
+      "valid_auc": 0.8151156743802561,
+      "valid_mean_gini": 0.6168626412585869,
+      "best_iteration": 652
     },
     {
       "fold": 4,
@@ -268,30 +247,30 @@
       "valid_weeks": "67-76",
       "n_train": 1132131,
       "n_valid": 68312,
-      "valid_auc": 0.8338532876210086,
-      "valid_mean_gini": 0.6511018363810723,
-      "best_iteration": 448
+      "valid_auc": 0.8338528629232763,
+      "valid_mean_gini": 0.6506715092394615,
+      "best_iteration": 509
     }
   ],
   "weekly_gini_oot": {
-    "77": 0.6581258241090218,
-    "78": 0.7094781931464174,
-    "79": 0.6946095917558461,
-    "80": 0.6546250952225485,
-    "81": 0.6739682230553257,
-    "82": 0.6073150441766324,
-    "83": 0.6517647734905054,
-    "84": 0.6516511777427083,
-    "85": 0.7029584563951519,
-    "86": 0.7590127495396541,
-    "87": 0.705720299993785,
-    "88": 0.7147981311718536,
-    "89": 0.6801388096526859,
-    "90": 0.6576099910169393,
-    "91": 0.7217927498788954
+    "77": 0.6595686656201365,
+    "78": 0.7127647975077882,
+    "79": 0.6991641186795765,
+    "80": 0.6601153553161387,
+    "81": 0.673221675836214,
+    "82": 0.6135773949239396,
+    "83": 0.6635634524694618,
+    "84": 0.6593342685136481,
+    "85": 0.7096402749845725,
+    "86": 0.7546965150568536,
+    "87": 0.7065630608631579,
+    "88": 0.7186822033154276,
+    "89": 0.6775938361579568,
+    "90": 0.6554854585093266,
+    "91": 0.7191214431167807
   },
   "feature_list": {
     "path": "artifacts/features_strict_gbdt.json",
-    "sha256": "678b178a6610e6a55167adcd5cda7589a5c2db248e07c285c1d7927cd4ad014f"
+    "sha256": "45ab822d4bcac5273be125730f47a6d47b4cd593462b1de44aca88970bb42054"
   }
 }

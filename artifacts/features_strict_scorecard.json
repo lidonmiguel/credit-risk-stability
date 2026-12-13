@@ -11046,8 +11046,8 @@
       "feature": "person_1_gender_992L_nunique",
       "source": "person_1",
       "action": "drop",
-      "rule": "R3",
-      "reason": "scorecard: Gini medio < 0.01",
+      "rule": "R0",
+      "reason": "atributo protegido: se mide su impacto, no es input",
       "evidence": {
         "gini_mean": 0.00015632860126956526,
         "gini_pos_share": 0.3684210526315789,
@@ -28284,8 +28284,8 @@
       "feature": "person_1_sex_738L_nunique",
       "source": "person_1",
       "action": "drop",
-      "rule": "R3",
-      "reason": "scorecard: signo inestable (63% semanas con Gini > 0)",
+      "rule": "R0",
+      "reason": "atributo protegido: se mide su impacto, no es input",
       "evidence": {
         "gini_mean": 0.020430627485011347,
         "gini_pos_share": 0.631578947368421,
@@ -29289,7 +29289,11 @@
       "min_window_weeks": null,
       "redundancy_corr": 0.9,
       "corr_sample": 200000,
-      "overrides": {}
+      "overrides": {},
+      "protected_attributes": [
+        "sex_738L",
+        "gender_992L"
+      ]
     },
     "stability": {
       "reference_weeks": 20,

@@ -19,6 +19,7 @@ import polars as pl
 from scipy.stats import rankdata
 
 from credit_risk.evaluation.metrics import wilson_interval
+from credit_risk.features.binning import fit_bins
 
 EPS = 1e-6
 
@@ -276,46 +277,13 @@ def _psi(ref_pct: np.ndarray, cur_pct: np.ndarray) -> float:
 
 
 def _bin_numeric(values: np.ndarray, ref_values: np.ndarray, n_bins: int) -> tuple[np.ndarray, int]:
-    """Tramos de una numérica definidos sobre la referencia; los nulos van a un tramo propio.
+    """Tramos de ``features.binning.fit_bins`` sobre la referencia (los mismos que la WoE).
 
-    - **Baja cardinalidad** (≤ ``n_bins`` valores distintos en la referencia): un tramo por
-      valor y uno para "otro valor" (PSI categórico). Una variable 0/1, un recuento pequeño o
-      un ``nunique`` no se resumen con cuantiles.
-    - **Masas puntuales:** cada valor con ≥ 1/``n_bins`` de la referencia tiene su propio tramo.
-      Si la referencia es casi toda 0, el 0 queda aparte y un desplazamiento hacia valores
-      positivos se ve (con deciles colapsados, el 0 y los positivos compartían tramo y el
-      PSI daba 0).
-    - **Parte continua restante:** cuantiles de los valores de la referencia que no son masa
-      puntual, con ``n_bins`` − nº de masas tramos.
-
-    Orden de los índices: masas (o valores), parte continua (u "otro"), nulo (el último).
+    Masas puntuales (≥ 1/``n_bins`` de la referencia) con tramo propio, cuantiles en el resto,
+    categórico con baja cardinalidad y un tramo para el nulo (el último).
     """
-    ref = ref_values[~np.isnan(ref_values)]
-    nan = np.isnan(values)
-    if len(ref) == 0:
-        idx = np.zeros(len(values), dtype=np.int64)
-        idx[nan] = 1
-        return idx, 2
-    uniq, counts = np.unique(ref, return_counts=True)
-    if len(uniq) <= n_bins:
-        masses, rest = uniq, np.array([])
-    else:
-        masses = uniq[counts >= len(ref) / n_bins]
-        rest = ref[~np.isin(ref, masses)]
-    n_cont = max(n_bins - len(masses), 1)
-    edges = np.unique(np.quantile(rest, np.linspace(0, 1, n_cont + 1)[1:-1])) if len(rest) else []
-    # sin parte continua (baja cardinalidad o todo masas): un único tramo "otro valor"
-    n_cat = len(masses) + len(edges) + 1 + 1
-    pos = np.searchsorted(masses, values)
-    if len(masses):
-        in_mass = (pos < len(masses)) & (masses[np.clip(pos, 0, len(masses) - 1)] == values)
-        in_mass &= ~nan
-    else:
-        in_mass = np.zeros(len(values), dtype=bool)
-    idx = len(masses) + np.searchsorted(edges, values, side="right")
-    idx[in_mass] = pos[in_mass]
-    idx[nan] = n_cat - 1
-    return idx.astype(np.int64), n_cat
+    bins = fit_bins(ref_values, n_bins)
+    return bins.assign(values), bins.n_total
 
 
 def _bin_categorical(values: np.ndarray, ref_values: np.ndarray) -> tuple[np.ndarray, int]:

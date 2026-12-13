@@ -124,7 +124,7 @@ make features                 # data/processed/train_features_strict/ (por lotes
 make eda                      # notebooks → reports/ (incluye reports/feature_stability.csv)
 make stability                # reports/feature_stability_agg.csv (variables agregadas)
 make select                   # artifacts/features_strict_{scorecard,gbdt}.json (ADR-006)
-make train MODEL=scorecard    # o MODEL=lgbm_tuned; métricas en MLflow (sqlite:///mlflow.db) y reports/metrics/
+make train MODEL=scorecard    # o MODEL=lgbm_champion / lgbm_tuned; métricas en MLflow (sqlite:///mlflow.db) y reports/metrics/
 make tune                     # Optuna ≤ 50 trials en los folds temporales → configs/model_lgbm_tuned.yaml
 make ablate                   # ablación pre-registrada (ADR-005) → reports/metrics/ablation_*.json
 make evaluate
@@ -148,9 +148,9 @@ Modo `strict`, protocolo de ADR-007:
 
 | Modelo | Variables | AUC OOF (sd folds) | Estabilidad OOF | AUC OOT | Gini medio OOT | **Estabilidad OOT** | ECE OOT | O/E OOT | Private LB | Notas |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Scorecard WoE + logística | 186 → 25 | 0,766 (0,013) | 0,508 | 0,798 | 0,586 | **0,568** | 0,0044 (0,0092) | 0,84 (0,70) | — | WoE monótona, \|ρ\| ≤ 0,7, VIF < 5, los 25 coeficientes con el signo esperado |
+| Scorecard WoE + logística | 186 → 25 | 0,762 (0,018) | 0,496 | 0,797 | 0,584 | **0,564** | 0,0051 (0,0100) | 0,82 (0,68) | — | WoE monótona, \|ρ\| ≤ 0,7, VIF < 5, los 25 coeficientes con el signo esperado |
 | LightGBM tuneado (challenger) | 236 | 0,823 (0,009) | 0,622 | 0,850 | 0,691 | 0,673 | 0,0034 (0,0097) | 0,86 (0,69) | — | Con las 21 sospechosas de desfase: riesgo de modelo material (ADR-008) |
-| **LightGBM tuneado (champion)** | 209 | 0,819 (0,008) | 0,615 | 0,846 | 0,683 | **0,666** | 0,0031 (0,0098) | 0,87 (0,69) | — | 115 restricciones de monotonía derivadas de la WoE; sin sospechosas ni `*_4187*` (ablación de ADR-005) |
+| **LightGBM champion** | 209 | 0,819 (0,008) | 0,614 | 0,845 | 0,683 | **0,666** | 0,0029 (0,0092) | 0,88 (0,70) | — | `configs/model_lgbm_champion.yaml`; 114 restricciones (método `basic`, verificadas en las predicciones) de monotonía derivadas de la WoE; sin sospechosas ni `*_4187*` (ablación de ADR-005) |
 | Ensemble | | | | | | | | | — | |
 
 > **OOT > OOF no indica mejor generalización.** El periodo post-COVID es más fácil de
@@ -162,18 +162,27 @@ Modo `strict`, protocolo de ADR-007:
 >
 > La comparación justa entre modelos es en el mismo OOT, no frente a su OOF.
 >
+> **El OOT no ejercita la penalización por pendiente.** La métrica oficial resta 88 · min(0,
+> pendiente), pero en el OOT las pendientes de todos los modelos son positivas (de +0,002 a
+> +0,004) porque el Gini sube en el periodo post-COVID. La penalización vale 0 y la
+> estabilidad OOT se reduce a Gini medio − 0,5 · dispersión de los residuos. No dice nada de
+> cómo se degradaría cada modelo si el Gini cayera; para eso están las pendientes de los folds
+> pre-COVID y la monitorización (semana 5).
+>
 > **Las restricciones de gobierno mejoraron la estabilidad OOT, no solo la explicabilidad:**
-> 0,496 sin restricciones frente a 0,568 con WoE monótona, filtros de correlación/VIF y
-> stepwise con signos (ADR-007). Sin restricciones, la selección por IV llenaba la scorecard
+> 0,532 sin restricciones frente a 0,564 con WoE monótona, filtros de correlación/VIF y
+> stepwise con signos (ADR-007, con el binning unificado de WoE y PSI; con deciles era
+> 0,496 → 0,568). Sin restricciones, la selección por IV llenaba la scorecard
 > con variantes de la misma señal (máximos, medias y ventanas de días de mora, DPD), que
 > derivan juntas cuando cambia el comportamiento de pago. Con |ρ| ≤ 0,7 y VIF < 5 entran
 > familias distintas (edad, antigüedad laboral, prórrogas, solicitudes previas, buró), cuyos
 > errores no están correlacionados. Por eso el Gini semanal fluctúa menos y cae menos.
 >
 > **LightGBM (ADR-008):**
-> - **Tuning:** Optuna, 50 trials, optimizando la estabilidad OOF. Gana solo +0,0004 frente a
->   la configuración base, que es ruido: la estabilidad la deciden las variables y las
->   restricciones, no los hiperparámetros.
+> - **El tuning no compensa su coste:** +0,0004 de estabilidad OOT tras 6,6 h de cómputo (50
+>   trials de Optuna, 19 completos), dentro del ruido. La estabilidad la deciden las variables
+>   y las restricciones, no los hiperparámetros. Con este presupuesto, el siguiente esfuerzo va
+>   a los datos, no a la búsqueda.
 > - **Ablación pre-registrada:** quitar las 21 sospechosas de desfase cuesta 0,008 de
 >   estabilidad, por encima del umbral de 0,005. Por regla, el champion va sin ellas y el
 >   modelo con ellas queda como challenger documentado.
@@ -182,9 +191,40 @@ Modo `strict`, protocolo de ADR-007:
 >   - `*_4187*` frente a 10 semanas más de historia, +0,0001;
 >   - `tax_registry_*`, ya fuera por las reglas de selección.
 >
+> - **Bloque 4, `strict` frente a `competition`** (champion sin re-tuning, misma lista de 209
+>   variables; solo cambian los valores):
+>
+>   | | `strict` | `competition` | Δ |
+>   |---|---|---|---|
+>   | AUC OOT | 0,8454 | 0,8464 | +0,0010 |
+>   | Gini medio OOT | 0,6826 | 0,6855 | +0,0029 |
+>   | Estabilidad OOT | 0,6660 | 0,6690 | +0,0030 |
+>   | Estabilidad OOF | 0,6144 | 0,6151 | +0,0007 |
+>
+>   La política de fechas de la competición vale +0,003 en el OOT y +0,001 en los folds, del
+>   orden del ruido entre folds. El champion se queda en `strict` (ADR-008).
+>
 > **Calibración:** en el OOT el impago sigue bajando respecto a 69–76. Tras recalibrar, la PD
-> aún sobreestima un 16 % (O/E 0,84, frente a 1,00 en la ventana de calibración). Hay que
-> monitorizarla y recalibrar periódicamente (semana 5).
+> aún sobreestima el impago: O/E 0,82 en la scorecard y 0,88 en el champion, frente a 1,00 en
+> la ventana de calibración. Hay que monitorizarla y recalibrar periódicamente (semana 5).
+
+**Explicabilidad, equidad y estrategia (semana 4, ADR-009; notebooks 05–07):**
+- **Monotonía verificada sobre las predicciones:** 0 violaciones en las 114 restricciones con
+  el método `basic`. `advanced`, el de la semana 3, violaba 102.
+- **Reason codes:** top 4 de contribuciones SHAP positivas, con las descripciones de
+  `feature_definitions.csv`. El 100 % de las denegaciones tiene 4 motivos.
+- **Equidad al corte de negocio:**
+  - **Edad:** AIR 0,73 en < 25, justificado por el riesgo (impago del 6,1 %, O/E 1,47).
+  - **Sexo:** no es variable. Misma aprobación (AIR 0,996), pero el O/E es 0,72 en mujeres y
+    1,18 en hombres.
+  - **Tipo de ingresos:** sin alertas.
+- **Quitar la edad** cuesta 0,021 de estabilidad OOT y empeora la calibración de los jóvenes.
+  Se mantiene, pendiente de cumplimiento normativo.
+- **Política 80 % aprobar / 10 % revisar:**
+  - champion: aprueba el 78,6 % del OOT con un impago del 0,73 %;
+  - scorecard: aprueba el 76,9 % con un impago del 0,93 %.
+- **Swap-set a igual aprobación:** las solicitudes que entran impagan un 1,5 % y las que
+  salen, un 5,1 %.
 
 Detalle por fold, Gini semanal del OOT, coeficientes y traza de la selección:
 `reports/metrics/<modelo>_strict.json` y MLflow
@@ -201,7 +241,7 @@ Detalle por fold, Gini semanal del OOT, coeficientes y traza de la selección:
 | 2 | Baseline scorecard (WoE/IV) + métrica oficial + tests |
 | 3 | LightGBM con restricciones de monotonía, tuning con validación temporal, MLflow |
 | 4 | Calibración, conversión PD→score, reason codes SHAP, análisis de fairness. **Incluye la ablación de la edad** (`person_1_birth_259D_days_max`, la variable con más peso de la scorecard): coste en Gini y estabilidad de quitarla, para decidir con números si se usa |
-| 5 | Monitorización PSI/CSI, simulación champion/challenger, envío tardío a Kaggle. **Challenger de recalibración en ventana móvil:** recalibrar con las últimas semanas frente al calibrador fijo de 69–76, cuyo O/E en el OOT es 0,84 |
+| 5 | Monitorización PSI/CSI, simulación champion/challenger, envío tardío a Kaggle. **Challenger de recalibración en ventana móvil:** recalibrar con las últimas semanas frente al calibrador fijo de 69–76, cuyo O/E en el OOT es 0,88 |
 | 6 | API + Docker, model card, informe de validación, pulido del README |
 
 ## 9. Documentación

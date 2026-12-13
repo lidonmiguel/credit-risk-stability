@@ -17,6 +17,7 @@ from credit_risk.config import (
 from credit_risk.features.build import (
     ForbiddenFeatureError,
     feature_list_path,
+    is_protected,
     is_relative_time,
     load_feature_list,
     min_window_weeks,
@@ -292,3 +293,29 @@ def test_r5_tie_break_does_not_depend_on_report_order():
             tuple(select_stable_features(stab, dev, "gbdt", SEL, STAB, SPLIT, LAST_DEV).features)
         )
     assert winners == {("x_max",)}
+
+
+# --------------------------------------------------------------------------- R0: protegidos
+def test_sex_is_never_a_feature():
+    """El sexo (y el género) no es input del modelo en ninguna agregación (ADR-009)."""
+    cfg = load_config("configs/base.yaml")
+    protected = cfg.features.selection.protected_attributes
+    assert {"sex_738L", "gender_992L"} <= set(protected)
+    # 1. los artefactos versionados no lo contienen
+    for model_type in ("scorecard", "gbdt"):
+        flist = load_feature_list(feature_list_path(cfg.paths.artifacts, "strict", model_type))
+        assert not [f for f in flist["features"] if is_protected(f, protected)]
+    # 2. la selección lo descarta por R0 aunque tenga señal y sea estable
+    sel = SEL.model_copy(update={"protected_attributes": protected})
+    rows = [_row("person_1_sex_738L_nunique", gini_mean=0.4), _row("sexless_feature")]
+    stab = pl.DataFrame(rows, infer_schema_length=None)
+    out = {d.feature: d for d in stability_decisions(stab, "gbdt", sel, STAB, 62, LAST_DEV)}
+    assert (out["person_1_sex_738L_nunique"].action, out["person_1_sex_738L_nunique"].rule) == (
+        "drop",
+        "R0",
+    )
+    assert out["sexless_feature"].action == "keep"
+    # 3. el guard de entrenamiento falla si llega
+    df = pd.DataFrame({"case_id": [1], "target": [0], "person_1_sex_738L_nunique": [1.0]})
+    with pytest.raises(ForbiddenFeatureError, match="protegidos"):
+        select_model_features(df, cfg.data, cfg.leakage, protected)

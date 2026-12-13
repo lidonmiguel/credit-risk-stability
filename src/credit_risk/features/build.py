@@ -2,7 +2,8 @@
 
 Reglas de selección, en orden de precedencia (la primera que descarta da el motivo):
 
-- **R0** tiempo absoluto prohibido: ``select_model_features`` falla si llega alguno.
+- **R0** tiempo absoluto y atributos protegidos prohibidos: se descartan en la selección y
+  ``select_model_features`` falla si llega alguno.
 - **Overrides** manuales (``features.selection.overrides``): decisión explícita registrada.
 - **R1** reloj encubierto: ``*_days`` cuya mediana semanal sigue al calendario y deriva.
 - **R2** estabilidad (``reports/feature_stability.csv``): fuente que desaparece o deriva de
@@ -29,6 +30,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -74,12 +76,20 @@ def _is_date_like(s: pd.Series) -> bool:
     return False
 
 
-def select_model_features(df: pd.DataFrame, data: DataCfg, leakage: LeakageCfg) -> list[str]:
-    """Columnas candidatas a feature, con un guard contra tiempo absoluto.
+def is_protected(feature: str, protected: Sequence[str]) -> bool:
+    """La variable deriva de un atributo protegido (``person_1_sex_738L_nunique`` → sí)."""
+    return any(re.search(rf"(^|_){re.escape(p)}(_|$)", feature) for p in protected)
+
+
+def select_model_features(
+    df: pd.DataFrame, data: DataCfg, leakage: LeakageCfg, protected: Sequence[str] = ()
+) -> list[str]:
+    """Columnas candidatas a feature, con un guard contra tiempo absoluto y atributos protegidos.
 
     Excluye id, target, semana, mes y fecha de decisión. Falla (en vez de excluir en
     silencio) si queda alguna fecha o algún año/mes en crudo: eso indica que la política
-    anti-fuga no se ha aplicado y el resto del dataset tampoco es de fiar.
+    anti-fuga no se ha aplicado y el resto del dataset tampoco es de fiar. También falla si
+    llega una variable derivada de un atributo protegido (sexo, género).
     """
     excluded = {data.id_col, data.target_col, data.week_col, data.date_col, *NON_FEATURE_COLS}
     feats = [c for c in df.columns if c not in excluded]
@@ -87,6 +97,9 @@ def select_model_features(df: pd.DataFrame, data: DataCfg, leakage: LeakageCfg) 
     bad = [c for c in feats if c in raw_ym or _is_date_like(df[c])]
     if bad:
         raise ForbiddenFeatureError(f"Fechas absolutas o años/meses en crudo como feature: {bad}")
+    prot = [c for c in feats if is_protected(c, protected)]
+    if prot:
+        raise ForbiddenFeatureError(f"Atributos protegidos como feature: {prot}")
     return feats
 
 
@@ -297,6 +310,9 @@ def stability_decisions(
         def decide(action: str, rule: str, why: str, f=f, source=source, ev=ev) -> Decision:
             return Decision(f, source, action, rule, why, ev)
 
+        if is_protected(f, sel.protected_attributes):
+            out.append(decide("drop", "R0", "atributo protegido: se mide su impacto, no es input"))
+            continue
         if f in sel.overrides:
             o = sel.overrides[f]
             out.append(decide(o.action, "override", o.reason))

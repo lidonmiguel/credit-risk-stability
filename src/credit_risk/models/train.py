@@ -209,26 +209,49 @@ def run_folds(cfg: Config, mcfg: dict, dev: pd.DataFrame, feats: list[str], on_f
     return oof, folds, best_iters
 
 
+LAG_SUSPECTS = "@lag_suspects"
+
+
+def lag_suspects(flist: dict) -> list[str]:
+    """Variables conservadas con la nota "ablación de fuga" en el artefacto (ADR-006)."""
+    return [
+        d["feature"]
+        for d in flist.get("decisions", [])
+        if d["action"] == "keep" and "ablación de fuga" in d["reason"]
+    ]
+
+
 def prepare(
     cfg: Config,
     mcfg: dict,
     exclude: tuple[str, ...] = (),
     train_from_week: int | None = None,
+    feature_list: str | Path | None = None,
 ):
     """Datos de un entrenamiento: lista de features (ADR-006), desarrollo y OOT.
 
-    - ``exclude``: patrones ``fnmatch`` de variables que se quitan (ablación, ADR-005).
+    - ``exclude`` (y ``exclude`` de la config del modelo): patrones ``fnmatch`` de variables
+      que se quitan (ablación y champion, ADR-005/008). ``@lag_suspects`` = las sospechosas
+      de desfase del artefacto.
     - ``train_from_week``: fuerza la primera semana de desarrollo (por defecto, la del
       artefacto, R4).
+    - ``feature_list``: otro artefacto (p. ej. el de ``strict`` con datos ``competition``, para
+      comparar solo la política anti-fuga con las mismas variables).
     - ``monotone_constraints: auto`` en la config del modelo: vector del artefacto (semana 3).
     """
     d, split = cfg.data, cfg.split
-    flist_path = feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, mcfg["type"])
+    flist_path = Path(
+        feature_list or feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, mcfg["type"])
+    )
     if not flist_path.is_file():
         raise FileNotFoundError(
             f"Falta {flist_path}: genera la lista con `credit-risk select-features` (ADR-006)"
         )
     flist = load_feature_list(flist_path)
+    patterns: list[str] = []
+    for pat in (*mcfg.get("exclude", []), *exclude):
+        patterns += lag_suspects(flist) if pat == LAG_SUSPECTS else [pat]
+    exclude = tuple(patterns)
     if mcfg.get("monotone_constraints") in ("none", None):
         mcfg["monotone_constraints"] = {}
     elif mcfg.get("monotone_constraints") == "auto":
@@ -237,7 +260,10 @@ def prepare(
             f: c for f, c in zip(flist["features"], vec, strict=True) if c
         }
     df = load_training_frame(cfg, flist["features"])
-    candidates = select_model_features(df, d, cfg.leakage)  # R0: falla si hay tiempo absoluto
+    # R0: falla si hay tiempo absoluto o atributos protegidos
+    candidates = select_model_features(
+        df, d, cfg.leakage, cfg.features.selection.protected_attributes
+    )
     feats = resolve_model_features(candidates, flist)
     dropped = [f for f in feats if any(fnmatch(f, pat) for pat in exclude)]
     if exclude and not dropped:
@@ -259,12 +285,41 @@ def prepare(
     return flist_path, feats, dropped, dev, oot, start
 
 
+def save_run(
+    cfg: Config,
+    run_name: str,
+    bundle: dict,
+    preds: pd.DataFrame,
+) -> Path:
+    """Modelo final + calibrador (``model.joblib``) y predicciones por caso de la ventana de
+    calibración y del OOT (``predictions.parquet``) en ``paths.models/<run>/``.
+
+    Las predicciones permiten el análisis posterior (SHAP, equidad, estrategia de cortes,
+    swap-set) sin reentrenar.
+    """
+    import joblib
+
+    out = Path(cfg.paths.models) / run_name
+    out.mkdir(parents=True, exist_ok=True)
+    joblib.dump(bundle, out / "model.joblib")
+    preds.to_parquet(out / "predictions.parquet", index=False)
+    return out
+
+
+def load_run(cfg: Config, run_name: str) -> tuple[dict, pd.DataFrame]:
+    import joblib
+
+    out = Path(cfg.paths.models) / run_name
+    return joblib.load(out / "model.joblib"), pd.read_parquet(out / "predictions.parquet")
+
+
 def train(
     cfg: Config,
     model_cfg_path: str | Path,
     exclude: tuple[str, ...] = (),
     train_from_week: int | None = None,
     run_name: str | None = None,
+    feature_list: str | Path | None = None,
 ) -> dict[str, float]:
     """Folds para varianza e hiperparámetros; modelo final + calibrador para el OOT (ADR-007).
 
@@ -280,7 +335,9 @@ def train(
     """
     mcfg = load_yaml(model_cfg_path)
     d, split = cfg.data, cfg.split
-    flist_path, feats, dropped, dev, oot, start = prepare(cfg, mcfg, exclude, train_from_week)
+    flist_path, feats, dropped, dev, oot, start = prepare(
+        cfg, mcfg, exclude, train_from_week, feature_list
+    )
     last_dev = int(dev[d.week_col].max())
 
     # ---------------------------------------------------------------- folds (varianza)
@@ -341,7 +398,7 @@ def train(
         "model": mcfg["name"],
         "leakage_mode": cfg.leakage.mode,
         "final_model": {"train_weeks": f"{lo}-{hi}", "n_estimators": n_est},
-        "excluded": {"patterns": list(exclude), "features": dropped},
+        "excluded": {"patterns": [*mcfg.get("exclude", []), *exclude], "features": dropped},
         "monotone_constraints": mcfg.get("monotone_constraints") or {},
         "calibration": {
             "method": cal.method,
@@ -365,6 +422,28 @@ def train(
     out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False, default=str) + chr(10), encoding="utf-8"
     )
+
+    pred_cols = [d.id_col, d.week_col, d.target_col]
+    preds = pd.concat(
+        [
+            dev.loc[in_cal, pred_cols].assign(
+                sample="calibration", score=raw_cal, pd=cal.transform(raw_cal)
+            ),
+            oot[pred_cols].assign(sample="oot", score=raw_oot, pd=pd_oot),
+        ],
+        ignore_index=True,
+    )
+    bundle = {
+        "model": final,
+        "calibrator": cal,
+        "features": feats,
+        "model_cfg": mcfg,
+        "run_name": run_name,
+        "final_train_weeks": [lo, hi],
+        "feature_list_sha256": report["feature_list"]["sha256"],
+    }
+    run_dir = save_run(cfg, run_name, bundle, preds)
+    print(f"modelo y predicciones -> {run_dir}")
 
     mlflow, run = _mlflow_run(cfg, run_name)
     with run:

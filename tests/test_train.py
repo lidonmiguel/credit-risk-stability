@@ -58,6 +58,7 @@ def project(tmp_path):
                     "processed": tmp_path / "processed",
                     "artifacts": tmp_path / "artifacts",
                     "reports": tmp_path / "reports",
+                    "models": tmp_path / "models",
                 }
             ),
             "tracking": cfg.tracking.model_copy(
@@ -247,6 +248,14 @@ def test_train_lgbm_with_auto_monotone_constraints(gbdt_project):
     # el vector del artefacto llega al modelo: solo las variables con restricción
     assert report["monotone_constraints"] == {"x1": 1, "x2": -1}
     assert report["final_model"]["train_weeks"] == "10-66"
+    # modelo, calibrador y predicciones por caso guardados para el análisis (semana 4)
+    from credit_risk.models.train import load_run
+
+    bundle, preds = load_run(cfg, "lgbm_strict")
+    assert bundle["features"] == ["x1", "x2", "noise", "flag_b"]
+    assert set(preds["sample"]) == {"calibration", "oot"}
+    assert preds.loc[preds["sample"] == "oot", "WEEK_NUM"].min() == 77
+    assert preds[["score", "pd"]].notna().all().all()
     assert report["final_model"]["n_estimators"] == int(
         np.mean([f["best_iteration"] for f in report["folds"]])
     )
@@ -324,3 +333,44 @@ def test_ablation_follows_preregistered_rule(gbdt_project, tmp_path):
         (cfg.paths.reports / "metrics" / "ablation_signal_lgbm_strict.json").read_text("utf-8")
     )
     assert sig["monotone_constraints"] == {"x2": -1}
+
+
+def test_champion_config_excludes_lag_suspects_and_patterns(gbdt_project, tmp_path):
+    """El champion se define en su config (``exclude``), no con flags a mano."""
+    cfg, model_path = gbdt_project
+    mcfg = yaml.safe_load(model_path.read_text("utf-8")) | {
+        "name": "champ",
+        "exclude": ["@lag_suspects", "flag_*"],
+    }
+    path = tmp_path / "champ.yaml"
+    path.write_text(yaml.safe_dump(mcfg))
+    m = train(cfg, path)
+    report = json.loads((cfg.paths.reports / "metrics" / "champ_strict.json").read_text("utf-8"))
+    assert sorted(report["excluded"]["features"]) == ["flag_b", "noise"]
+    assert m["n_features"] == 2
+
+
+def test_check_monotone_flags_violations_only_without_constraints(gbdt_project):
+    from credit_risk.models.gbdt import check_monotone, fit_lgbm_fixed
+
+    df = _cases(20_000)
+    feats, y = df[["x1", "x2", "noise"]], df["target"]
+    # x1 con forma de U débil: sin restricción, el árbol la sigue y hay filas con violación
+    y = (y | (np.abs(df["x1"]) > 2.2)).astype(int)
+    p = SMALL_LGBM["params"]
+    free = fit_lgbm_fixed(feats, y, p, None, 150)
+    cons = {"x1": 1, "x2": -1}
+    mono = fit_lgbm_fixed(feats, y, p, cons, 150)
+    sample = feats.sample(300, random_state=0)
+    assert check_monotone(mono, sample, cons)["violations"].sum() == 0
+    assert check_monotone(free, sample, {"x1": 1})["violations"].iloc[0] > 0
+
+
+def test_monotone_method_is_not_advanced(gbdt_project):
+    """ "advanced" e "intermediate" violaban restricciones del champion (ADR-009): solo "basic"."""
+    from credit_risk.models.gbdt import MONOTONE_METHOD, fit_lgbm_fixed
+
+    df = _cases(5_000)
+    model = fit_lgbm_fixed(df[["x1", "x2"]], df["target"], SMALL_LGBM["params"], {"x1": 1}, 20)
+    assert MONOTONE_METHOD == "basic"
+    assert model.get_params()["monotone_constraints_method"] == MONOTONE_METHOD

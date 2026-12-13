@@ -324,6 +324,7 @@ def cmd_train(args: argparse.Namespace) -> None:
         exclude=tuple(args.exclude or ()),
         train_from_week=args.train_from_week,
         run_name=args.run_name,
+        feature_list=args.feature_list,
     )
 
 
@@ -392,6 +393,7 @@ def main() -> None:
             p.add_argument("--exclude", action="append", help="patrón fnmatch (repetible)")
             p.add_argument("--train-from-week", type=int, help="sobrescribe el del artefacto")
             p.add_argument("--run-name", help="nombre del run y del JSON de métricas")
+            p.add_argument("--feature-list", help="otro artefacto de features (p. ej. el strict)")
         if name == "tune":
             p.add_argument("--trials", type=int, help="≤ 50; por defecto, tuning.n_trials")
             p.add_argument("--out", default="configs/model_lgbm_tuned.yaml")

@@ -13,6 +13,9 @@ data:
   target_col: target
   week_col: WEEK_NUM
   date_col: date_decision
+  # Diccionario oficial; el par de meses de credit_bureau_a_2 viene intercambiado (01_eda §c)
+  definitions_path: data/raw/feature_definitions.csv
+  definition_swaps: [[pmts_month_158T, pmts_month_706T]]
   # Tablas depth=0 (una fila por case_id): se unen 1:1 con has_<tabla> de presencia
   static_tables:
     - static_0
@@ -210,6 +213,10 @@ features:
     corr_sample: 200000
     # Decisiones manuales: {variable: {action: keep|drop, reason: ...}}
     overrides: {}
+    # R0: atributos protegidos (columnas base, en cualquier agregación). No son input del
+    # modelo; solo se usan para medir el impacto (notebook 06). La edad no está: se usa con
+    # justificación de riesgo y se mide con una ablación (ADR-009).
+    protected_attributes: [sex_738L, gender_992L]
 
 monitoring:
   psi_bins: 10
@@ -221,3 +228,12 @@ tracking:
   artifact_location: mlartifacts
   experiment: credit-risk-stability
   registered_model: credit-risk-pd
+
+# Estrategia de decisión (semana 4). Supuesto de negocio a validar con Riesgos: 80 % de
+# aprobación automática y 10 % a revisión manual en la ventana de calibración (69–76).
+strategy:
+  approval_rate: 0.80
+  review_rate: 0.10
+  base_score: 600
+  base_odds: 50
+  pdo: 20

@@ -359,9 +359,47 @@ demuestra criterio, no solo código.
     prolongaciones, saldo residual, historial de solicitudes.
   - **El protocolo nuevo cuesta −0,011:** un único modelo entrenado hasta la semana 66, frente
     a la media de 5 modelos.
+- **Binning unificado (2026-12-13):** la WoE y el PSI usan la misma función,
+  `features.binning.fit_bins`:
+  - **Partición:** cada masa ≥ 1/`n_bins` tiene su propio tramo, el resto va por cuantiles, y
+    con baja cardinalidad se usa un tramo por valor más uno de "otro".
+  - **Por qué:** si la WoE y el PSI trameaban distinto, una variable podía parecer estable con
+    unos tramos que la WoE no usaba. Además, con deciles una binaria con un 80 % de ceros caía
+    en un único tramo, con IV ≈ 0.
+  - **Las tablas de estabilidad no cambian:** la partición coincide con la del PSI ya aprobado,
+    comprobado en 3.000 casos aleatorios.
+  - **Antes y después** (mismo OOT, misma lista de 186 variables):
+
+  | Versión | Binning | Estab. OOT | Gini medio OOT | AUC OOT | Estab. OOF | AUC OOF (sd) | ECE OOT | O/E OOT | Signo invertido |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Sin restricciones | deciles | 0,496 | 0,519 | 0,766 | 0,458 | — | — | — | 5/25 |
+  | Sin restricciones | **unificado** | **0,532** | 0,553 | 0,782 | 0,484 | — | — | — | 4/25 |
+  | Publicable | deciles | 0,568 | 0,586 | 0,798 | 0,508 | 0,768 (0,013) | 0,0044 | 0,84 | 0/25 |
+  | **Publicable** | **unificado** | **0,564** | **0,584** | **0,797** | **0,496** | 0,762 (0,018) | 0,0051 | 0,82 | **0/25** |
+
+  - **Sin restricciones gana +0,036.** Con un tramo propio para el 0, las variables de mora
+    (casi todo ceros) separan "ninguna" de "alguna" y su IV ordena mejor.
+  - **La publicable pierde 0,004 en el OOT y 0,012 en el OOF.** Es un cambio de selección, no
+    de calidad de los tramos. Con los nuevos IV, el stepwise toma otro camino:
+    - salen 4 de 25 variables (`applprev_1_maxdpdtolerance_577P_min`,
+      `credit_bureau_a_1_residualamount_856A_min`, `numinstpaidearly3d_3546850L` y
+      `applprev_1_credacc_actualbalance_314A_sum`);
+    - entran otras 4 (`datelastinstal40dpd_247D_days`, `applications30d_658L`,
+      `numcontrs3months_479L` y `credit_bureau_a_1_instlamount_768A_min`);
+    - 19 candidatas se rechazan por invertir un signo, frente a 17 antes.
+  - **Ganancia de gobierno, actualizada:** de +0,072 a +0,032 (0,532 → 0,564). La conclusión
+    se mantiene: con restricciones la estabilidad es mayor, aunque la ventaja es menor de lo
+    que parecía. Parte de la ganancia anterior compensaba un binning peor.
+  - **Se acepta la versión unificada** pese a −0,004. Una única definición de tramo para
+    monitorizar y modelizar vale más que una diferencia que está dentro del ruido (la sd de
+    los folds es 0,018).
+  - **Restricciones del GBDT:** `features/monotone.py` usa los mismos tramos y la WoE monótona
+    real. Cambian 18 de 236 restricciones y quedan 131 activas (antes 135). Las binarias raras
+    (< 5 % de unos) se funden en un único grupo y quedan libres; las variables con masa en el 0
+    ganan tendencia clara. El champion se reentrena con ellas (ADR-008).
 - **Calibración en el OOT:** el ECE baja de 0,0092 a 0,0044, pero el O/E queda en 0,84: el impago
   sigue bajando después de la ventana de calibración (O/E 1,00 en 69–76). Hay que monitorizarlo
-  y recalibrar periódicamente (semana 5).
+  y recalibrar periódicamente (semana 5). Con el binning unificado: ECE 0,0051 y O/E 0,82.
 - **Resultados (strict):**
   - **Agregadas:** 919 variables, con 376 drop, 303 review y 240 keep (con el PSI de masas puntuales).
   - **Listas:** 186 variables en la scorecard y 236 en el GBDT; `train_from_week` = 10.
@@ -455,11 +493,17 @@ demuestra criterio, no solo código.
        así: 10 semanas más de historia y el bloque `*_4187*` valen lo mismo (0,0001).
      - **Para el champion manda R4 sobre las variables que quedan:** sin `*_4187*`,
        `datelastinstal40dpd_247D_days` sigue fijando la semana 10.
-     - **Bloque 4 (`strict` frente a `competition`):** no se ejecuta en esta ronda. Es solo de
-       referencia y exige reconstruir el dataset en modo `competition`.
+     - **Bloque 4 (`strict` frente a `competition`):** ejecutado el 2026-12-13, sin tuning:
+       hiperparámetros y lista de 209 variables del champion, dataset reconstruido en modo
+       `competition`. Ver la tabla «Bloque 4» más abajo.
   4. **Champion y challenger** (aplicando la regla, sin reinterpretarla):
-     - **Champion:** `lgbm_tuned`, `strict`, 209 variables (sin las 21 sospechosas ni
-       `*_4187*`), desde la semana 10, con 115 restricciones de monotonía activas.
+     - **Champion:** `lgbm_champion` (`configs/model_lgbm_champion.yaml`: hiperparámetros de
+       `lgbm_tuned` con `exclude: ['@lag_suspects', '*_4187*']`), `strict`, 209 variables,
+       desde la semana 10, con 114 restricciones de monotonía activas. Métricas en
+       `reports/metrics/lgbm_champion_strict.json`. Reentrenado dos veces en la semana 4:
+       tras unificar el binning (ADR-007, 18 de las 236 direcciones cambian; 0,6656 → 0,6665)
+       y con el método de monotonía `basic` en lugar de `advanced` (ADR-009; 0,6665 → 0,6660),
+       porque `advanced` no garantizaba la monotonía de la predicción.
      - **Challenger:** `lgbm_tuned` con las 236 variables. Es **riesgo de modelo material**
        documentado: +0,0078 de estabilidad OOT, +0,0076 de Gini medio, pendiente −0,0003 y
        +0,0038 de AUC. Se paga con 21 variables cuya fuga por desfase de extracción no se pudo
@@ -471,25 +515,49 @@ demuestra criterio, no solo código.
   | | Scorecard | LightGBM base | LightGBM tuneado (challenger) | **Champion** |
   |---|---|---|---|---|
   | Variables | 25 | 236 | 236 | 209 |
-  | AUC | 0,798 | 0,849 | 0,850 | 0,846 |
-  | Gini medio | 0,586 | 0,690 | 0,691 | 0,683 |
-  | Pendiente | +0,0040 | +0,0022 | +0,0024 | +0,0027 |
-  | Estabilidad | 0,568 | 0,673 | 0,673 | **0,666** |
-  | ECE | 0,0044 (0,0092) | 0,0033 (0,0094) | 0,0034 (0,0097) | 0,0031 (0,0098) |
-  | O/E | 0,84 (0,70) | 0,87 (0,69) | 0,86 (0,69) | 0,87 (0,69) |
-  | AUC OOF (sd folds) | 0,768 (0,013) | 0,823 (0,009) | 0,823 (0,009) | 0,819 (0,008) |
-  | Estabilidad OOF | 0,508 | 0,621 | 0,622 | 0,615 |
+  | AUC | 0,797 | 0,849 | 0,850 | 0,846 |
+  | Gini medio | 0,584 | 0,690 | 0,691 | 0,683 |
+  | Pendiente | +0,0045 | +0,0022 | +0,0024 | +0,0028 |
+  | Estabilidad | 0,564 | 0,673 | 0,673 | **0,666** |
+  | ECE | 0,0051 (0,0100) | 0,0033 (0,0094) | 0,0034 (0,0097) | 0,0029 (0,0092) |
+  | O/E | 0,82 (0,68) | 0,87 (0,69) | 0,86 (0,69) | 0,88 (0,70) |
+  | AUC OOF (sd folds) | 0,762 (0,018) | 0,823 (0,009) | 0,823 (0,009) | 0,819 (0,008) |
+  | Estabilidad OOF | 0,496 | 0,621 | 0,622 | 0,614 |
 
-  - **El champion GBDT supera a la scorecard en 0,098 de estabilidad OOT.** La ventaja viene
+  Scorecard y champion, de la semana 4 (binning unificado; champion con monotonía
+  `basic`). LightGBM base y tuneado, de la semana 3, con `advanced`: su monotonía no
+  está garantizada (ADR-009), pero sus conclusiones de ablación se comparan en igualdad de
+  condiciones.
+
+  - **El champion GBDT supera a la scorecard en 0,102 de estabilidad OOT.** La ventaja viene
     del Gini (+0,10), no de una pendiente mejor: ambas pendientes son positivas, porque el
     post-COVID es más fácil de discriminar (ADR-007).
   - **Calibración:** igual que en la scorecard. El O/E queda en 0,87 tras recalibrar, porque el
     impago sigue cayendo después de 69–76. Esto confirma el challenger de recalibración en
     ventana móvil de la semana 5.
+- **Bloque 4: `strict` frente a `competition`** (champion sin tuning adicional; OOT 77–91):
+
+  | | `strict` (champion) | `competition` | Δ |
+  |---|---|---|---|
+  | AUC OOT | 0,8454 | 0,8464 | +0,0010 |
+  | Gini medio OOT | 0,6826 | 0,6855 | +0,0029 |
+  | Pendiente OOT | +0,0028 | +0,0022 | −0,0006 |
+  | Estabilidad OOT | 0,6660 | 0,6690 | **+0,0030** |
+  | AUC OOF (sd folds) | 0,8186 (0,0082) | 0,8195 (0,0083) | +0,0009 |
+  | Estabilidad OOF | 0,6144 | 0,6151 | +0,0007 |
+  | O/E OOT recalibrado | 0,883 | 0,882 | — |
+
+  - **La política de fechas vale +0,003 en el OOT y +0,001 en los folds.** El modo
+    `competition` cambia el valor de 103 de las 209 variables (hasta un 20 % de los casos en
+    `applprev_1_dtlastpmtallstes`), pero el efecto en la métrica es del orden de la
+    variabilidad entre folds (sd del AUC ≈ 0,008).
+  - **Limitación:** se reutiliza la lista de variables seleccionada en `strict`, así que se
+    aísla el efecto de los valores y no el de la selección.
+  - **Decisión:** el champion sigue en `strict`. 0,003 no compensa usar información que, en
+    producción, podría no estar disponible en la fecha de decisión (ADR-005).
 - **Pendiente:**
-  - Ablación de la edad dentro del análisis de equidad (semana 4).
   - Recalibración en ventana móvil (semana 5).
-  - Bloque 4, `strict` frente a `competition`, como referencia.
+  - La ablación de la edad pasó a ADR-009.
 - **Tests:**
   - `tests/test_monotone.py`: direcciones solo para tendencias claras y estables, U, cambio de
     signo, binarias y vector alineado en el artefacto.
@@ -498,3 +566,134 @@ demuestra criterio, no solo código.
     - monotonía de la predicción;
     - tuning con trials anidados en MLflow y el límite de 50;
     - regla de ablación y resolución de `@lag_suspects`.
+
+## ADR-009 · Explicabilidad, monotonía verificada, equidad y estrategia de decisión
+- **Fecha:** 2026-12-13 · **Estado:** aceptada; el uso de la edad está pendiente de validar por
+  cumplimiento normativo.
+- **Contexto:** semana 4, sobre el champion `strict` de ADR-008. Notebooks 05–07; métricas en
+  el OOT 77–91 con la PD recalibrada.
+- **Decisiones:**
+  1. **Atributos protegidos fuera por regla, no por azar (R0).**
+     - **Problema:** `sex_738L` y `gender_992L` quedaban fuera por R3/R5, es decir, por
+       casualidad.
+     - **Regla:** `features.selection.protected_attributes` los excluye antes de cualquier otra
+       regla. `select_model_features` lanza `ForbiddenFeatureError` si alguno llega al modelo.
+       Cubre también las agregadas (`person_1_sex_738L_*`).
+     - **Test:** `test_sex_is_never_a_feature` comprueba la config, los dos artefactos, la
+       decisión R0 y la excepción.
+     - **La edad no es atributo protegido en la config:** se mide su impacto (punto 5).
+     - **`incometype_1044T`:** incluye categorías de discapacidad (`HANDICAPPED_*`). Solo
+       entraba como `person_1_incometype_1044T_nunique`, que R5 descarta. Se usa únicamente
+       para medir equidad.
+  2. **Explicabilidad:**
+     - **SHAP global:** se calcula en log-odds sin calibrar, con las contribuciones nativas de
+       LightGBM (`pred_contrib`, TreeSHAP exacto). La aditividad se verifica: error máximo
+       6e-13.
+     - **Reason codes:** las 4 mayores contribuciones **positivas** (las que aumentan el riesgo)
+       de cada solicitud. Se traducen con `feature_definitions.csv`, con el par
+       `pmts_month_158T` ↔ `pmts_month_706T` corregido, y con la tabla, la agregación y la
+       unidad de cada variable derivada (`explain/describe.py`).
+     - **Cobertura:** el 100 % de las denegaciones del OOT tiene 4 motivos.
+     - **La edad aparece como primer motivo en el 2 % de las denegaciones.** Comunicarla al
+       cliente es sensible. Se recomienda una regla de presentación que la salte en la carta y
+       la conserve en el registro interno; queda pendiente de cumplimiento.
+  3. **Monotonía verificada sobre las predicciones, no sobre la config.**
+     - **Verificación:** `check_monotone` recorre curvas ICE sobre 25 cuantiles de cada
+       variable restringida, en 2.000 casos del OOT. El notebook 05 falla si hay alguna
+       violación. Hay además un test con datos sintéticos.
+     - **Hallazgo:** con `monotone_constraints_method: advanced`, LightGBM 4.7 violaba 102 de
+       las 114 restricciones del champion, con hasta 0,04 de log-odds en un solo árbol.
+       `intermediate` aún violaba 6, con hasta 0,006.
+     - **Reproducción:** con 300.000 casos y 60 árboles, `advanced` viola 54 restricciones;
+       `intermediate` y `basic`, 0. Con datos sintéticos no se reproduce, así que lo vigila el
+       notebook y no un test.
+     - **Decisión:** `MONOTONE_METHOD = "basic"` en `models/gbdt.py`, con un test que impide
+       volver atrás. Coste: 0,0005 de estabilidad OOT (0,6665 → 0,6660) y 0 de AUC. Con
+       `basic`, 0 violaciones.
+     - **El reentrenamiento afecta al champion, al bloque 4 y al modelo sin edad.** Las
+       ablaciones y el challenger de la semana 3 siguen con `advanced`. Como todos sus bloques
+       usan el mismo método, sus diferencias siguen siendo comparables.
+  4. **Equidad** (`evaluation/fairness.py`, notebook 06). Por grupo, al corte de negocio se
+     miden:
+     - n y tasa de impago;
+     - tasa de aprobación y AIR (frente al grupo más aprobado con n ≥ 500; alerta si < 0,8);
+     - bad-approved (aprobados entre los malos);
+     - good-rejected (rechazados entre los buenos);
+     - impago de los aprobados;
+     - O/E;
+     - AUC.
+
+     Los grupos salen de `person_1` (titular, `num_group1 = 0`): edad en la fecha de decisión,
+     sexo y tipo de ingresos.
+
+     | Grupo | AIR | Impago real | O/E | Lectura |
+     |---|---|---|---|---|
+     | < 25 | **0,73** | 6,1 % | 1,47 | AIR bajo justificado por riesgo; el modelo incluso lo subestima |
+     | 25–34 | **0,80** | 3,0 % | 0,88 | En el umbral |
+     | 35–64 | 0,88–0,98 | 1,4–2,2 % | 0,79–0,84 | — |
+     | 65+ | 1,00 | 1,3 % | 0,83 | Referencia |
+     | Mujeres | 1,00 | 1,8 % | **0,72** | Misma aprobación; riesgo sobreestimado |
+     | Hombres | 1,00 | 2,8 % | **1,18** | Riesgo subestimado |
+     | Tipo de ingresos (n ≥ 500) | ≥ 0,87 | 1,3–2,9 % | 0,69–1,10 | Sin alertas |
+
+     - **Sexo:** el modelo no lo usa, pero la calibración no es igual por grupo. Es la
+       consecuencia conocida de la «equidad por desconocimiento»: hombres y mujeres se aprueban
+       igual aunque su riesgo real difiere. **No se corrige introduciendo el sexo,** porque está
+       prohibido. Se añade a la monitorización (semana 5): O/E por sexo con alerta si la
+       brecha crece.
+  5. **Ablación de la edad** (`*birth*`; mismos hiperparámetros, semilla y protocolo):
+
+     | | Champion | Sin edad | Coste |
+     |---|---|---|---|
+     | Estabilidad OOT | 0,6660 | 0,6447 | **0,021** |
+     | Gini medio OOT | 0,6826 | 0,6618 | 0,021 |
+     | AUC OOT | 0,8454 | 0,8347 | 0,011 |
+     | Estabilidad OOF | 0,6144 | 0,5980 | 0,016 |
+     | AIR < 25 | 0,73 | 0,84 | — |
+     | O/E < 25 | 1,47 | 1,89 | — |
+     | Impago de los aprobados < 25 | 2,6 % | 3,0 % | — |
+
+     - **El coste es cuatro veces el umbral de 0,005** de ADR-005. En el OOT y en los folds.
+     - **Sin la edad sube el AIR de los jóvenes, pero empeora su tarificación.** El O/E pasa
+       de 1,47 a 1,89 y se aprueban más jóvenes que impagan. Otras variables (antigüedad
+       laboral, historial de buró) actúan de proxy parcial.
+     - **Recomendación:** el champion mantiene la edad y el modelo sin edad queda como
+       challenger documentado. Es una decisión de política, no técnica: requiere validación de
+       cumplimiento normativo, que debe confirmar que el uso de la edad está justificado por el
+       riesgo y es proporcionado.
+  6. **Estrategia de decisión** (`evaluation/strategy.py`, `strategy` en `configs/base.yaml`):
+     - **Cortes:** aprobar el 80 % de menor PD y revisar el 10 % siguiente. Se fijan en la
+       ventana de calibración y se aplican al OOT sin reajustar, como en producción.
+     - **Score:** 600 puntos = odds 50:1 y 20 puntos dobla las odds. Las bandas tienen 20
+       puntos (un PDO).
+     - **El 80/10 es un supuesto de negocio.** Una política real lo fijaría por rentabilidad
+       (pérdida esperada frente a margen) y capacidad de revisión.
+
+     Resultado en el OOT:
+
+     | | Aprobar | Revisar | Denegar |
+     |---|---|---|---|
+     | Champion (PD ≤ 3,05 % / > 5,59 %) | 78,6 %, impago 0,73 % | 10,5 %, 3,9 % | 10,9 %, 10,6 % |
+     | Scorecard (PD ≤ 3,01 % / > 5,12 %) | 76,9 %, impago 0,93 % | 11,0 %, 3,9 % | 12,2 %, 8,2 % |
+
+     - **Swap-set con los cortes de la política:** entran 11.351 solicitudes con un impago del
+       1,4 % y salen 8.496 con un 4,5 %.
+     - **Swap-set a igual tasa de aprobación (80 %):** 9.291 en cada sentido, con un impago
+       del 1,5 % en las que entran frente al 5,1 % en las que salen.
+- **Tests:**
+  - `tests/test_explain.py`:
+    - descripciones, con el par corregido;
+    - reason codes solo con contribuciones positivas;
+    - cortes, bandas y swap-set;
+    - AIR y O/E por grupo.
+  - `tests/test_build.py`: `test_sex_is_never_a_feature`.
+  - `tests/test_train.py`:
+    - `check_monotone` detecta violaciones sin restricciones y ninguna con ellas;
+    - `test_monotone_method_is_not_advanced`;
+    - persistencia del bundle y de las predicciones.
+  - `tests/test_binning.py`: binning único para WoE y PSI (ADR-007).
+- **Pendiente (semana 5):**
+  - monitorización del O/E por sexo y por tramo de edad;
+  - recalibración en ventana móvil;
+  - revisión de cumplimiento sobre la edad (punto 5) y la regla de presentación de los motivos
+    (punto 2).

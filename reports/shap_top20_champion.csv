@@ -1,0 +1,21 @@
+feature,mean_abs_shap,mean_shap,share,descripción,restricción
+annuity_780A,0.27548646178095815,0.08631239685105555,0.05729090512156694,Monthly annuity amount,+1
+credit_bureau_a_1_numberofcontrsvalue_358L_max,0.19106184313536265,-0.06522164028595787,0.039733734487915125,"Number of closed credit contracts (máximo, buró A, contratos)",−1
+credit_bureau_a_1_dpdmaxdateyear_596T_months_mean,0.1717670106936226,-0.024041764984249463,0.035721129267281125,"Year when maximum Days Past Due (DPD) occurred for the active contract, en meses antes de la decisión (media, buró A, contratos)",−1
+person_1_birth_259D_days_max,0.16840725947855884,-0.05968457779421735,0.03502242637331702,"Date of birth of the person, en días antes de la decisión (máximo, personas de la solicitud)",−1
+mobilephncnt_593L,0.14660923603076054,0.020135688574209894,0.030489250822285915,Number of persons with the same mobile phone number,+1
+credit_bureau_a_1_numberofoverdueinstlmax_1039L_mean,0.11620449684800349,0.004800971233573287,0.0241661995314739,"Number of outstanding instalments for active contracts (media, buró A, contratos)",+1
+avgdpdtolclosure24_3658938P,0.10653571014587317,0.005313411774074771,0.02215545265842845,"Average DPD (days past due) with tolerance within the past 24 months from the maximum closure date, assuming that the contract is finished. If the contract is ongoing, the calculation is based on the current date",+1
+person_1_empl_employedfrom_271D_days_max,0.08559591092680996,-0.058347894731324464,0.017800755724980327,"Start date of employment, en días antes de la decisión (máximo, personas de la solicitud)",−1
+credit_bureau_a_2_active_pmts_dpd_1073P_pos_share_mean,0.08099633642571002,-0.004410375857731985,0.01684421584770818,"Days past due of the payment for the active contract (num_group1 - existing contract, num_group2 - payment) (cuota de meses con incidencia → media, buró A, pagos de contratos activos)",+1
+numinstunpaidmax_3546851L,0.07734084646716077,-8.557023176713707e-05,0.016084010329679484,Maximum number of unpaid instalments,+1
+credit_bureau_a_1_dateofcredstart_739D_days_mean,0.07703288855287545,-0.006061600828739036,0.016019966574009253,"Start date of a closed credit contract, en días antes de la decisión (media, buró A, contratos)",−1
+numrejects9m_859L,0.07439728986707246,0.0059428215663437,0.015471860386610022,Number of credit applications that were rejected in the last 9 months,+1
+applprev_1_maxdpdtolerance_577P_std,0.07280237166639382,-0.003960644850508668,0.01514017691032946,"Maximum DPD with tolerance (on previous application/s) (dispersión, solicitudes previas)",+1
+applprev_1_employedfrom_700D_days_min,0.07222760063213332,-0.014593717312370493,0.015020645981014227,"Employment start date from the previous application, en días antes de la decisión (mínimo, solicitudes previas)",−1
+cntpmts24_3658933L,0.07215835963286939,-0.02026478093935447,0.015006246436681967,Number of months with any incoming payment in last 24 months,−1
+days120_123L,0.06713320514653494,-0.020835803600113483,0.013961201801687483,Number of credit bureau queries for the last 120 days,+1
+days30_165L,0.06552364356542113,0.003483279148220618,0.013626473048649048,Number of credit bureau queries for the last 30 days,+1
+applprev_1_pmtnum_8L_mean,0.06283458446285584,0.012291351365122301,0.013067249089274058,"Number of payments made for the previous application (media, solicitudes previas)",+1
+maxdebt4_972A,0.05370680656617586,-0.010510471233121484,0.011169011861684916,Maximal principal debt of the client in the history older than 4 months,−1
+maxdbddpdtollast12m_3658940P,0.04767136120083354,0.0018263545055512158,0.00991386441974943,Maximum number of days past due in last 12 months. A negative value implies days before due date,+1

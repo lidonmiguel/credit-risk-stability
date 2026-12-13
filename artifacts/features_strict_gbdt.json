@@ -244,97 +244,6 @@
   "train_from_week": 10,
   "monotone_constraints": [
     0,
-    -1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    1,
-    -1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    -1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    -1,
-    -1,
-    1,
-    1,
-    1,
-    -1,
-    1,
-    -1,
-    1,
-    1,
-    1,
-    1,
-    -1,
-    1,
-    -1,
-    0,
-    1,
-    1,
-    1,
-    0,
-    -1,
-    0,
-    0,
-    1,
-    0,
-    0,
-    1,
-    1,
-    0,
-    0,
-    0,
-    1,
-    1,
-    1,
-    1,
-    1,
-    -1,
-    0,
-    1,
-    1,
-    1,
-    -1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    1,
-    0,
-    0,
-    1,
-    1,
-    1,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
     0,
     0,
     0,
@@ -346,6 +255,97 @@
     1,
     -1,
     1,
+    1,
+    1,
+    1,
+    1,
+    -1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    -1,
+    -1,
+    1,
+    1,
+    1,
+    -1,
+    1,
+    -1,
+    1,
+    1,
+    1,
+    1,
+    -1,
+    1,
+    -1,
+    0,
+    1,
+    1,
+    1,
+    0,
+    -1,
+    0,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    -1,
+    1,
+    1,
+    1,
+    1,
+    -1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    -1,
+    1,
     -1,
     -1,
     0,
@@ -384,72 +384,19 @@
     -1,
     0,
     0,
-    1,
-    0,
-    1,
     0,
     0,
     1,
-    1,
-    1,
-    1,
-    -1,
-    0,
-    1,
-    -1,
-    -1,
-    1,
-    -1,
-    0,
-    -1,
-    0,
-    -1,
-    1,
-    -1,
-    0,
-    0,
-    0,
     0,
     0,
     1,
     1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    -1,
-    1,
-    0,
     1,
     1,
     -1,
-    1,
-    -1,
-    1,
-    -1,
-    0,
-    -1,
-    1,
-    -1,
-    0,
-    0,
-    1,
-    1,
-    0,
-    -1,
-    0,
     0,
     1,
     -1,
-    1,
-    1,
-    0,
     -1,
     1,
     -1,
@@ -457,6 +404,59 @@
     0,
     0,
     -1,
+    1,
+    -1,
+    0,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    -1,
+    1,
+    0,
+    1,
+    1,
+    -1,
+    1,
+    -1,
+    1,
+    -1,
+    0,
+    -1,
+    1,
+    -1,
+    -1,
+    0,
+    1,
+    1,
+    0,
+    -1,
+    0,
+    0,
+    1,
+    -1,
+    1,
+    0,
+    0,
+    -1,
+    0,
+    -1,
+    0,
+    0,
+    0,
+    0,
     1,
     0,
     0,
@@ -485,24 +485,19 @@
       "feature": "clientscnt3m_3712950L",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 3,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
     },
     {
       "feature": "numpmtchanneldd_318L",
-      "direction": -1,
-      "rho": -0.9883643577578788,
-      "n_bins": 5,
-      "block_signs": [
-        -1,
-        -1,
-        -1,
-        -1
-      ],
-      "constraint": -1,
-      "reason": "clara"
+      "direction": 0,
+      "rho": null,
+      "n_bins": 6,
+      "block_signs": [],
+      "constraint": 0,
+      "reason": "sin_tramos"
     },
     {
       "feature": "equalitydataagreement_891L",
@@ -520,51 +515,36 @@
     },
     {
       "feature": "clientscnt_360L",
-      "direction": 1,
-      "rho": 0.7727118792784021,
-      "n_bins": 8,
-      "block_signs": [
-        1,
-        1,
-        1,
-        1
-      ],
+      "direction": 0,
+      "rho": null,
+      "n_bins": 9,
+      "block_signs": [],
       "constraint": 0,
-      "reason": "tendencia_debil"
+      "reason": "sin_tramos"
     },
     {
       "feature": "clientscnt_257L",
-      "direction": 1,
-      "rho": 0.9794464921760806,
-      "n_bins": 6,
-      "block_signs": [
-        1,
-        -1,
-        1,
-        1
-      ],
+      "direction": 0,
+      "rho": null,
+      "n_bins": 7,
+      "block_signs": [],
       "constraint": 0,
-      "reason": "cambia_en_el_tiempo"
+      "reason": "sin_tramos"
     },
     {
       "feature": "applicationcnt_361L",
-      "direction": -1,
-      "rho": -0.9486831314196115,
-      "n_bins": 3,
-      "block_signs": [
-        0,
-        -1,
-        0,
-        -1
-      ],
+      "direction": 0,
+      "rho": null,
+      "n_bins": 4,
+      "block_signs": [],
       "constraint": 0,
-      "reason": "cambia_en_el_tiempo"
+      "reason": "sin_tramos"
     },
     {
       "feature": "clientscnt_493L",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 4,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -572,8 +552,8 @@
     {
       "feature": "sellerplacescnt_216L",
       "direction": 1,
-      "rho": 0.7893959461240382,
-      "n_bins": 5,
+      "rho": 0.8549436418860519,
+      "n_bins": 7,
       "block_signs": [
         -1,
         -1,
@@ -581,13 +561,13 @@
         1
       ],
       "constraint": 0,
-      "reason": "tendencia_debil"
+      "reason": "cambia_en_el_tiempo"
     },
     {
       "feature": "currdebtcredtyperange_828A",
       "direction": 1,
-      "rho": 0.9999999999999999,
-      "n_bins": 3,
+      "rho": 0.9341701690352089,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -628,8 +608,8 @@
     {
       "feature": "maxdbddpdtollast12m_3658940P",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 7,
+      "rho": 0.959486942581084,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
@@ -656,8 +636,8 @@
     {
       "feature": "pctinstlsallpaidlate1d_3546856L",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 7,
+      "rho": 0.98519861334434,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -670,8 +650,8 @@
     {
       "feature": "avgdpdtolclosure24_3658938P",
       "direction": 1,
-      "rho": 0.9999999999999999,
-      "n_bins": 3,
+      "rho": 0.9601653074011702,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
@@ -684,8 +664,8 @@
     {
       "feature": "pctinstlsallpaidlate4d_3546849L",
       "direction": 1,
-      "rho": 0.936525208075116,
-      "n_bins": 6,
+      "rho": 0.9862491452168971,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -712,8 +692,8 @@
     {
       "feature": "daysoverduetolerancedd_3976961L",
       "direction": 1,
-      "rho": 0.9465658074730887,
-      "n_bins": 7,
+      "rho": 0.9759021451227532,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -727,7 +707,7 @@
       "feature": "numinstlswithdpd10_728L",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 3,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
@@ -740,8 +720,8 @@
     {
       "feature": "pctinstlsallpaidlat10d_839L",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 5,
+      "rho": 0.9393324377523403,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -755,7 +735,7 @@
       "feature": "avgmaxdpdlast9m_3716943P",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 2,
+      "n_bins": 7,
       "block_signs": [
         1,
         1,
@@ -768,8 +748,8 @@
     {
       "feature": "maxdbddpdlast1m_3658939P",
       "direction": 1,
-      "rho": 0.9451454837395585,
-      "n_bins": 9,
+      "rho": 0.8535489264494308,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -811,7 +791,7 @@
       "feature": "maxdpdlast24m_143P",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 4,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
@@ -824,8 +804,8 @@
     {
       "feature": "numinstpaidlate1d_3546852L",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 7,
+      "rho": 0.9462198159319144,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
@@ -867,7 +847,7 @@
       "feature": "maxdpdlast12m_727P",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 3,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
@@ -894,8 +874,8 @@
     {
       "feature": "numrejects9m_859L",
       "direction": 1,
-      "rho": 1.0000000000000002,
-      "n_bins": 2,
+      "rho": 1.0,
+      "n_bins": 6,
       "block_signs": [
         1,
         1,
@@ -908,8 +888,8 @@
     {
       "feature": "mobilephncnt_593L",
       "direction": 1,
-      "rho": 0.984073253255037,
-      "n_bins": 4,
+      "rho": 0.9769829986348962,
+      "n_bins": 7,
       "block_signs": [
         1,
         1,
@@ -922,8 +902,8 @@
     {
       "feature": "maxdpdlast6m_474P",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 1.0000000000000002,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
@@ -937,7 +917,7 @@
       "feature": "maxdpdlast3m_392P",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 2,
+      "n_bins": 7,
       "block_signs": [
         1,
         1,
@@ -965,7 +945,7 @@
       "feature": "numcontrs3months_479L",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 2,
+      "n_bins": 5,
       "block_signs": [
         1,
         1,
@@ -978,8 +958,8 @@
     {
       "feature": "cntpmts24_3658933L",
       "direction": -1,
-      "rho": -0.8963026262732811,
-      "n_bins": 9,
+      "rho": -0.8943091575491442,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -1021,7 +1001,7 @@
       "feature": "applications30d_658L",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 2,
+      "n_bins": 3,
       "block_signs": [
         1,
         1,
@@ -1034,8 +1014,8 @@
     {
       "feature": "numinstunpaidmax_3546851L",
       "direction": 1,
-      "rho": 0.8946995628381762,
-      "n_bins": 5,
+      "rho": 0.9386272358704988,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -1048,8 +1028,8 @@
     {
       "feature": "cntincpaycont9m_3716944L",
       "direction": -1,
-      "rho": -0.6525739763744547,
-      "n_bins": 8,
+      "rho": -0.7015451975363596,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -1117,18 +1097,23 @@
     },
     {
       "feature": "clientscnt_1022L",
-      "direction": 0,
-      "rho": null,
-      "n_bins": 1,
-      "block_signs": [],
-      "constraint": 0,
-      "reason": "sin_tramos"
+      "direction": 1,
+      "rho": 1.0000000000000002,
+      "n_bins": 2,
+      "block_signs": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "constraint": 1,
+      "reason": "clara"
     },
     {
       "feature": "clientscnt12m_3712952L",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 3,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -1149,41 +1134,41 @@
     },
     {
       "feature": "numnotactivated_1143L",
-      "direction": 1,
-      "rho": 1.0,
-      "n_bins": 5,
-      "block_signs": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "constraint": 1,
-      "reason": "clara"
+      "direction": 0,
+      "rho": null,
+      "n_bins": 6,
+      "block_signs": [],
+      "constraint": 0,
+      "reason": "sin_tramos"
     },
     {
       "feature": "clientscnt6m_3712949L",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 3,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
     },
     {
       "feature": "downpmt_116A",
-      "direction": 0,
-      "rho": null,
-      "n_bins": 1,
-      "block_signs": [],
+      "direction": 1,
+      "rho": 0.528493286686098,
+      "n_bins": 10,
+      "block_signs": [
+        1,
+        1,
+        1,
+        1
+      ],
       "constraint": 0,
-      "reason": "sin_tramos"
+      "reason": "tendencia_debil"
     },
     {
       "feature": "clientscnt_1130L",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 3,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -1191,8 +1176,8 @@
     {
       "feature": "maxdbddpdtollast6m_4187119P",
       "direction": 1,
-      "rho": 0.9685194515026954,
-      "n_bins": 7,
+      "rho": 0.9664669789020018,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -1205,7 +1190,7 @@
     {
       "feature": "avgdbddpdlast3m_4187120P",
       "direction": 1,
-      "rho": 0.9670558738352271,
+      "rho": 0.9555908565656129,
       "n_bins": 10,
       "block_signs": [
         1,
@@ -1219,8 +1204,8 @@
     {
       "feature": "numinstlswithdpd5_4187116L",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 4,
+      "rho": 0.9725113839868236,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
@@ -1234,7 +1219,7 @@
       "feature": "days180_256L",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 6,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
@@ -1248,7 +1233,7 @@
       "feature": "days120_123L",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 5,
+      "n_bins": 7,
       "block_signs": [
         1,
         1,
@@ -1261,8 +1246,8 @@
     {
       "feature": "amtinstpaidbefduel24m_4187115A",
       "direction": -1,
-      "rho": -0.9806078263413774,
-      "n_bins": 9,
+      "rho": -0.9859272633642259,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -1275,22 +1260,22 @@
     {
       "feature": "maxdpdfrom6mto36m_3546853P",
       "direction": 1,
-      "rho": 0.7522768358143047,
-      "n_bins": 4,
+      "rho": 0.8143181972203826,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 0,
-      "reason": "tendencia_debil"
+      "constraint": 1,
+      "reason": "clara"
     },
     {
       "feature": "days360_512L",
       "direction": 1,
-      "rho": 0.9743894477712876,
-      "n_bins": 8,
+      "rho": 0.979719108371258,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
@@ -1304,7 +1289,7 @@
       "feature": "days30_165L",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 3,
+      "n_bins": 4,
       "block_signs": [
         1,
         1,
@@ -1317,8 +1302,8 @@
     {
       "feature": "firstquarter_103L",
       "direction": 1,
-      "rho": 0.9218944235366424,
-      "n_bins": 6,
+      "rho": 0.9545906851534111,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
@@ -1331,8 +1316,8 @@
     {
       "feature": "maxdebt4_972A",
       "direction": -1,
-      "rho": -0.9188328882123866,
-      "n_bins": 8,
+      "rho": -0.9107017897537831,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -1345,30 +1330,30 @@
     {
       "feature": "secondquarter_766L",
       "direction": 1,
-      "rho": 0.7314545751310023,
-      "n_bins": 6,
+      "rho": 0.8767889023242499,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 0,
-      "reason": "tendencia_debil"
+      "constraint": 1,
+      "reason": "clara"
     },
     {
       "feature": "fourthquarter_440L",
       "direction": 1,
-      "rho": 0.7435317550844038,
-      "n_bins": 6,
+      "rho": 0.8810043735784943,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 0,
-      "reason": "tendencia_debil"
+      "constraint": 1,
+      "reason": "clara"
     },
     {
       "feature": "maxinstallast24m_3658928A",
@@ -1401,10 +1386,10 @@
     {
       "feature": "thirdquarter_1082L",
       "direction": 1,
-      "rho": 0.667214544839812,
-      "n_bins": 7,
+      "rho": 0.7658418209904957,
+      "n_bins": 9,
       "block_signs": [
-        -1,
+        1,
         1,
         1,
         1
@@ -1443,8 +1428,8 @@
     {
       "feature": "totalsettled_863A",
       "direction": -1,
-      "rho": -0.31140065239219855,
-      "n_bins": 7,
+      "rho": -0.08361247971156861,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -1471,30 +1456,30 @@
     {
       "feature": "homephncnt_628L",
       "direction": -1,
-      "rho": -0.7051766184222072,
-      "n_bins": 3,
+      "rho": -0.8186625853199844,
+      "n_bins": 4,
       "block_signs": [
         -1,
         -1,
         -1,
         -1
       ],
-      "constraint": 0,
-      "reason": "tendencia_debil"
+      "constraint": -1,
+      "reason": "clara"
     },
     {
       "feature": "clientscnt_887L",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.7728014992509565,
+      "n_bins": 6,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 1,
-      "reason": "clara"
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "numactiverelcontr_750L",
@@ -1526,53 +1511,43 @@
     },
     {
       "feature": "opencred_647L",
-      "direction": 1,
-      "rho": 0.9999999999999998,
-      "n_bins": 2,
-      "block_signs": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "constraint": 1,
-      "reason": "clara"
+      "direction": 0,
+      "rho": null,
+      "n_bins": 3,
+      "block_signs": [],
+      "constraint": 0,
+      "reason": "sin_tramos"
     },
     {
       "feature": "applicationscnt_464L",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.7475305938040891,
+      "n_bins": 7,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 1,
-      "reason": "clara"
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "posfstqpd30lastmonth_3976962P",
-      "direction": 1,
-      "rho": 0.9999999999999999,
-      "n_bins": 2,
-      "block_signs": [
-        1,
-        1,
-        1,
-        1
-      ],
-      "constraint": 1,
-      "reason": "clara"
+      "direction": 0,
+      "rho": null,
+      "n_bins": 3,
+      "block_signs": [],
+      "constraint": 0,
+      "reason": "sin_tramos"
     },
     {
       "feature": "applprev_1_credacc_minhisbal_90A_std",
       "direction": -1,
-      "rho": -0.10459897230077723,
-      "n_bins": 4,
+      "rho": -0.6011014996662299,
+      "n_bins": 10,
       "block_signs": [
-        1,
+        -1,
         -1,
         -1,
         1
@@ -1584,7 +1559,7 @@
       "feature": "credit_bureau_a_2_active_subjectroles_name_838M_nunique_mean",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 8,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -1592,8 +1567,8 @@
     {
       "feature": "applprev_1_isdebitcard_527L_std",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.563781483062523,
+      "n_bins": 6,
       "block_signs": [
         -1,
         -1,
@@ -1601,7 +1576,7 @@
         1
       ],
       "constraint": 0,
-      "reason": "cambia_en_el_tiempo"
+      "reason": "tendencia_debil"
     },
     {
       "feature": "applprev_1_profession_152M_nunique",
@@ -1621,7 +1596,7 @@
       "feature": "debitcard_1_last180dayaveragebalance_704A_sum",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 10,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -1629,8 +1604,8 @@
     {
       "feature": "applprev_1_credacc_maxhisbal_375A_std",
       "direction": 1,
-      "rho": 0.4980987775611329,
-      "n_bins": 4,
+      "rho": -0.3012198750599572,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -1657,8 +1632,8 @@
     {
       "feature": "credit_bureau_a_1_numberofcontrsvalue_258L_mean",
       "direction": 1,
-      "rho": 0.6250726566559885,
-      "n_bins": 5,
+      "rho": 0.5098596959268953,
+      "n_bins": 6,
       "block_signs": [
         1,
         -1,
@@ -1672,7 +1647,7 @@
       "feature": "debitcard_1_last30dayturnover_651A_sum",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 10,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -1681,47 +1656,42 @@
       "feature": "applprev_1_actualdpd_943P_min",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 8,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
     },
     {
       "feature": "person_1_housingtype_772L_nunique",
-      "direction": -1,
-      "rho": -1.0,
-      "n_bins": 2,
-      "block_signs": [
-        1,
-        -1,
-        -1,
-        -1
-      ],
-      "constraint": 0,
-      "reason": "cambia_en_el_tiempo"
-    },
-    {
-      "feature": "person_1_role_993L_nunique",
-      "direction": -1,
-      "rho": -1.0,
-      "n_bins": 2,
-      "block_signs": [
-        1,
-        -1,
-        -1,
-        -1
-      ],
-      "constraint": 0,
-      "reason": "cambia_en_el_tiempo"
-    },
-    {
-      "feature": "debitcard_1_last180dayturnover_1134A_sum",
       "direction": 0,
       "rho": null,
-      "n_bins": 2,
+      "n_bins": 3,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
+    },
+    {
+      "feature": "person_1_role_993L_nunique",
+      "direction": 0,
+      "rho": null,
+      "n_bins": 3,
+      "block_signs": [],
+      "constraint": 0,
+      "reason": "sin_tramos"
+    },
+    {
+      "feature": "debitcard_1_last180dayturnover_1134A_sum",
+      "direction": -1,
+      "rho": -0.3958941841159776,
+      "n_bins": 10,
+      "block_signs": [
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "applprev_1_mainoccupationinc_437A_std",
@@ -1810,8 +1780,8 @@
     {
       "feature": "applprev_1_maxdpdtolerance_577P_std",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 6,
+      "rho": 0.9857962398692859,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -1824,8 +1794,8 @@
     {
       "feature": "credit_bureau_a_2_active_pmts_dpd_1073P_pos_share_mean",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 4,
+      "rho": 1.0000000000000002,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -1852,8 +1822,8 @@
     {
       "feature": "credit_bureau_a_1_numberofoverdueinstlmax_1039L_mean",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 4,
+      "rho": 0.9968096561238017,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -1866,8 +1836,8 @@
     {
       "feature": "credit_bureau_a_1_dpdmaxdateyear_596T_months_min",
       "direction": -1,
-      "rho": -0.9640113855228974,
-      "n_bins": 9,
+      "rho": -0.9516809073405958,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -1894,7 +1864,7 @@
     {
       "feature": "credit_bureau_a_1_annualeffectiverate_63L_max",
       "direction": 1,
-      "rho": 0.6297044340407234,
+      "rho": 0.6679766306665601,
       "n_bins": 10,
       "block_signs": [
         1,
@@ -1951,7 +1921,7 @@
       "feature": "applprev_1_maxdpdtolerance_577P_min",
       "direction": 1,
       "rho": 1.0,
-      "n_bins": 2,
+      "n_bins": 6,
       "block_signs": [
         1,
         1,
@@ -1964,8 +1934,8 @@
     {
       "feature": "applprev_1_credacc_actualbalance_314A_mean",
       "direction": -1,
-      "rho": -0.9719099994874896,
-      "n_bins": 9,
+      "rho": -0.8456487180670957,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2006,8 +1976,8 @@
     {
       "feature": "credit_bureau_a_1_numberofoverdueinstlmax_1039L_min",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.9943367656017421,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
@@ -2020,8 +1990,8 @@
     {
       "feature": "credit_bureau_a_1_dpdmax_139P_min",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.9922909898893851,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
@@ -2048,8 +2018,8 @@
     {
       "feature": "credit_bureau_a_2_active_pmts_dpd_1073P_last_pos_mean",
       "direction": -1,
-      "rho": -0.9905208732944625,
-      "n_bins": 9,
+      "rho": -0.9903294588818513,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2118,8 +2088,8 @@
     {
       "feature": "applprev_1_pmtnum_8L_max",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 7,
+      "rho": 0.8975983626990263,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -2132,8 +2102,8 @@
     {
       "feature": "deposit_1_amount_416A_sum",
       "direction": -1,
-      "rho": -0.9714063147812924,
-      "n_bins": 9,
+      "rho": -0.9401153056278274,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2202,8 +2172,8 @@
     {
       "feature": "applprev_1_approvaldate_319D_days_sum",
       "direction": -1,
-      "rho": -0.9327268939210477,
-      "n_bins": 9,
+      "rho": -0.9051386539489293,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2216,8 +2186,8 @@
     {
       "feature": "applprev_1_credacc_actualbalance_314A_std",
       "direction": -1,
-      "rho": -1.0000000000000002,
-      "n_bins": 6,
+      "rho": -0.9501872025300342,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2258,7 +2228,7 @@
     {
       "feature": "credit_bureau_a_1_nominalrate_281L_max",
       "direction": 1,
-      "rho": 0.41996107803255656,
+      "rho": 0.4460282669403499,
       "n_bins": 9,
       "block_signs": [
         1,
@@ -2272,8 +2242,8 @@
     {
       "feature": "credit_bureau_a_1_prolongationcount_599L_min",
       "direction": -1,
-      "rho": -0.7247420803890395,
-      "n_bins": 3,
+      "rho": -0.4853221234182775,
+      "n_bins": 6,
       "block_signs": [
         -1,
         -1,
@@ -2286,8 +2256,8 @@
     {
       "feature": "applprev_2_conts_type_509L_nunique_mean",
       "direction": -1,
-      "rho": -0.9767565536024029,
-      "n_bins": 9,
+      "rho": -0.9340643816744043,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2370,8 +2340,8 @@
     {
       "feature": "credit_bureau_a_1_nominalrate_281L_mean",
       "direction": 1,
-      "rho": 0.3776727431598746,
-      "n_bins": 10,
+      "rho": 0.5627384110487461,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
@@ -2384,8 +2354,8 @@
     {
       "feature": "credit_bureau_a_1_numberofinstls_320L_std",
       "direction": -1,
-      "rho": -0.6861102784095678,
-      "n_bins": 9,
+      "rho": -0.659305664345786,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2398,16 +2368,16 @@
     {
       "feature": "applprev_1_pmtnum_8L_min",
       "direction": 1,
-      "rho": 0.843020084158338,
-      "n_bins": 6,
+      "rho": 0.7449942223598278,
+      "n_bins": 9,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 1,
-      "reason": "clara"
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "credit_bureau_a_1_credlmt_935A_std",
@@ -2439,7 +2409,7 @@
     },
     {
       "feature": "person_1_childnum_185L_max",
-      "direction": 1,
+      "direction": -1,
       "rho": -0.580975579148826,
       "n_bins": 8,
       "block_signs": [
@@ -2453,18 +2423,23 @@
     },
     {
       "feature": "credit_bureau_a_1_totaldebtoverduevalue_178A_std",
-      "direction": 0,
-      "rho": null,
-      "n_bins": 1,
-      "block_signs": [],
+      "direction": 1,
+      "rho": 0.7851594954780711,
+      "n_bins": 10,
+      "block_signs": [
+        1,
+        1,
+        1,
+        1
+      ],
       "constraint": 0,
-      "reason": "sin_tramos"
+      "reason": "tendencia_debil"
     },
     {
       "feature": "applprev_1_credacc_transactions_402L_mean",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.8056765208959913,
+      "n_bins": 7,
       "block_signs": [
         1,
         1,
@@ -2477,8 +2452,8 @@
     {
       "feature": "applprev_2_n_groups",
       "direction": 1,
-      "rho": 0.9779597511362864,
-      "n_bins": 9,
+      "rho": 0.9816591488766353,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -2491,8 +2466,8 @@
     {
       "feature": "credit_bureau_a_1_numberofcontrsvalue_258L_std",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 4,
+      "rho": 0.9605577236313361,
+      "n_bins": 6,
       "block_signs": [
         1,
         1,
@@ -2505,7 +2480,7 @@
     {
       "feature": "applprev_1_credamount_590A_max",
       "direction": 1,
-      "rho": 0.8690158457216312,
+      "rho": 0.9056148839076023,
       "n_bins": 10,
       "block_signs": [
         1,
@@ -2519,8 +2494,8 @@
     {
       "feature": "applprev_1_byoccupationinc_3656910L_std",
       "direction": -1,
-      "rho": -0.8373433362329001,
-      "n_bins": 8,
+      "rho": -0.863115484346607,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2561,8 +2536,8 @@
     {
       "feature": "applprev_1_credacc_actualbalance_314A_sum",
       "direction": -1,
-      "rho": -1.0,
-      "n_bins": 3,
+      "rho": -0.9738778800216259,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2575,8 +2550,8 @@
     {
       "feature": "deposit_1_n_records",
       "direction": -1,
-      "rho": -0.9999999999999999,
-      "n_bins": 2,
+      "rho": -1.0000000000000002,
+      "n_bins": 5,
       "block_signs": [
         -1,
         -1,
@@ -2631,16 +2606,16 @@
     {
       "feature": "deposit_1_amount_416A_min",
       "direction": -1,
-      "rho": -0.897636644546907,
-      "n_bins": 7,
+      "rho": -0.44331168151035927,
+      "n_bins": 10,
       "block_signs": [
         -1,
-        -1,
+        1,
         -1,
         -1
       ],
-      "constraint": -1,
-      "reason": "clara"
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "person_1_persontype_792L_std",
@@ -2659,8 +2634,8 @@
     {
       "feature": "applprev_1_byoccupationinc_3656910L_mean",
       "direction": -1,
-      "rho": -0.8158430514029646,
-      "n_bins": 7,
+      "rho": -0.8255751937242445,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2673,8 +2648,8 @@
     {
       "feature": "applprev_1_currdebt_94A_mean",
       "direction": 1,
-      "rho": 0.8854390939439553,
-      "n_bins": 5,
+      "rho": 0.824651154027758,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -2687,8 +2662,8 @@
     {
       "feature": "applprev_1_byoccupationinc_3656910L_sum",
       "direction": -1,
-      "rho": -0.9390819992527847,
-      "n_bins": 5,
+      "rho": -0.8320928657404791,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2714,18 +2689,23 @@
     },
     {
       "feature": "credit_bureau_a_2_active_collater_valueofguarantee_1124L_max_mean",
-      "direction": 0,
-      "rho": null,
-      "n_bins": 1,
-      "block_signs": [],
-      "constraint": 0,
-      "reason": "sin_tramos"
+      "direction": -1,
+      "rho": -0.9748617569707627,
+      "n_bins": 10,
+      "block_signs": [
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "constraint": -1,
+      "reason": "clara"
     },
     {
       "feature": "applprev_1_employedfrom_700D_days_sum",
       "direction": -1,
-      "rho": -0.6150441861368032,
-      "n_bins": 9,
+      "rho": -0.5861197858050033,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2738,8 +2718,8 @@
     {
       "feature": "applprev_1_childnum_21L_sum",
       "direction": -1,
-      "rho": -0.511725761034756,
-      "n_bins": 5,
+      "rho": -0.4626484038742882,
+      "n_bins": 8,
       "block_signs": [
         -1,
         -1,
@@ -2752,8 +2732,8 @@
     {
       "feature": "applprev_1_employedfrom_700D_days_std",
       "direction": 1,
-      "rho": 0.33527706662897905,
-      "n_bins": 8,
+      "rho": 0.3997644665552667,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -2809,7 +2789,7 @@
       "feature": "credit_bureau_a_2_active_collaterals_typeofguarante_669M_nunique_mean",
       "direction": 0,
       "rho": null,
-      "n_bins": 2,
+      "n_bins": 7,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -2830,9 +2810,9 @@
     },
     {
       "feature": "credit_bureau_a_1_monthlyinstlamount_332A_max",
-      "direction": -1,
-      "rho": -0.10219128447098881,
-      "n_bins": 9,
+      "direction": 1,
+      "rho": -0.3636215012430781,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -2845,12 +2825,12 @@
     {
       "feature": "applprev_1_byoccupationinc_3656910L_min",
       "direction": -1,
-      "rho": -0.5645386370503055,
-      "n_bins": 5,
+      "rho": -0.5531499717769773,
+      "n_bins": 10,
       "block_signs": [
         -1,
-        1,
-        1,
+        -1,
+        -1,
         -1
       ],
       "constraint": 0,
@@ -2888,7 +2868,7 @@
       "feature": "applprev_1_downpmt_134A_min",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 10,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -2952,8 +2932,8 @@
     {
       "feature": "credit_bureau_a_1_annualeffectiverate_63L_min",
       "direction": 1,
-      "rho": 0.658602136651369,
-      "n_bins": 9,
+      "rho": 0.6989519401187991,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -2966,8 +2946,8 @@
     {
       "feature": "credit_bureau_a_1_residualamount_856A_min",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 6,
+      "rho": 0.9882048241243941,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -2980,8 +2960,8 @@
     {
       "feature": "credit_bureau_a_1_residualamount_856A_std",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 9,
+      "rho": 0.988615386244432,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -3008,8 +2988,8 @@
     {
       "feature": "credit_bureau_a_1_credlmt_935A_min",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 7,
+      "rho": 0.9778505078622047,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -3036,8 +3016,8 @@
     {
       "feature": "credit_bureau_a_1_instlamount_768A_min",
       "direction": 1,
-      "rho": 0.9692293231316459,
-      "n_bins": 6,
+      "rho": 0.8756547005425769,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -3078,8 +3058,8 @@
     {
       "feature": "applprev_1_dtlastpmt_581D_days_sum",
       "direction": -1,
-      "rho": -1.0,
-      "n_bins": 7,
+      "rho": -0.9850549002639859,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -3092,8 +3072,8 @@
     {
       "feature": "credit_bureau_a_1_credlmt_935A_mean",
       "direction": 1,
-      "rho": 0.9837515195164247,
-      "n_bins": 8,
+      "rho": 0.9787464215338288,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -3106,7 +3086,7 @@
     {
       "feature": "credit_bureau_a_1_numberofcontrsvalue_358L_max",
       "direction": -1,
-      "rho": -0.9852325090072594,
+      "rho": -0.9848484122141199,
       "n_bins": 10,
       "block_signs": [
         -1,
@@ -3120,7 +3100,7 @@
     {
       "feature": "credit_bureau_a_1_numberofinstls_320L_mean",
       "direction": -1,
-      "rho": -0.7597610025385771,
+      "rho": -0.979410760020773,
       "n_bins": 10,
       "block_signs": [
         -1,
@@ -3128,14 +3108,14 @@
         -1,
         -1
       ],
-      "constraint": 0,
-      "reason": "tendencia_debil"
+      "constraint": -1,
+      "reason": "clara"
     },
     {
       "feature": "credit_bureau_a_1_numberofinstls_320L_min",
       "direction": -1,
-      "rho": -0.4352553681398126,
-      "n_bins": 7,
+      "rho": -0.4499934746601268,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -3148,8 +3128,8 @@
     {
       "feature": "credit_bureau_a_1_instlamount_768A_mean",
       "direction": 1,
-      "rho": 0.9786612312389665,
-      "n_bins": 7,
+      "rho": 0.9856033681219926,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -3232,8 +3212,8 @@
     {
       "feature": "credit_bureau_a_1_instlamount_768A_std",
       "direction": 1,
-      "rho": 0.9461246448932893,
-      "n_bins": 9,
+      "rho": 0.9650061409575076,
+      "n_bins": 10,
       "block_signs": [
         1,
         1,
@@ -3274,22 +3254,22 @@
     {
       "feature": "applprev_1_credacc_transactions_402L_min",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.781687249320695,
+      "n_bins": 7,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 1,
-      "reason": "clara"
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "credit_bureau_a_1_totaldebtoverduevalue_178A_min",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 10,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -3311,22 +3291,22 @@
     {
       "feature": "person_1_persontype_1072L_std",
       "direction": 1,
-      "rho": 0.881428007832283,
-      "n_bins": 4,
+      "rho": 0.6555343479225343,
+      "n_bins": 8,
       "block_signs": [
         1,
         1,
         1,
         1
       ],
-      "constraint": 1,
-      "reason": "clara"
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "applprev_2_credacc_cards_status_52L_nunique_mean",
       "direction": -1,
-      "rho": -1.0,
-      "n_bins": 2,
+      "rho": -0.9999999999999999,
+      "n_bins": 9,
       "block_signs": [
         -1,
         -1,
@@ -3339,8 +3319,8 @@
     {
       "feature": "applprev_1_credacc_minhisbal_90A_mean",
       "direction": -1,
-      "rho": -0.4619568673810464,
-      "n_bins": 5,
+      "rho": -0.3960278364335751,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -3368,7 +3348,7 @@
       "feature": "credit_bureau_a_1_overdueamount_659A_std",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 10,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -3376,16 +3356,16 @@
     {
       "feature": "applprev_1_isbidproduct_390L_std",
       "direction": -1,
-      "rho": -1.0,
-      "n_bins": 3,
+      "rho": -0.7801628231319161,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
         -1,
         -1
       ],
-      "constraint": -1,
-      "reason": "clara"
+      "constraint": 0,
+      "reason": "tendencia_debil"
     },
     {
       "feature": "person_1_empl_industry_691L_nunique",
@@ -3460,16 +3440,16 @@
     {
       "feature": "applprev_1_credacc_transactions_402L_std",
       "direction": 1,
-      "rho": 1.0,
-      "n_bins": 2,
+      "rho": 0.4945577417461062,
+      "n_bins": 9,
       "block_signs": [
         1,
-        -1,
+        1,
         1,
         1
       ],
       "constraint": 0,
-      "reason": "cambia_en_el_tiempo"
+      "reason": "tendencia_debil"
     },
     {
       "feature": "applprev_1_mainoccupationinc_437A_max",
@@ -3488,8 +3468,8 @@
     {
       "feature": "applprev_1_downpmt_134A_std",
       "direction": -1,
-      "rho": -1.0,
-      "n_bins": 4,
+      "rho": -0.9362713048236021,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -3502,8 +3482,8 @@
     {
       "feature": "applprev_1_annuity_853A_min",
       "direction": -1,
-      "rho": -0.2566623735178502,
-      "n_bins": 8,
+      "rho": -0.27350984771456494,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -3516,8 +3496,8 @@
     {
       "feature": "applprev_1_credacc_maxhisbal_375A_mean",
       "direction": -1,
-      "rho": -0.19834819095126885,
-      "n_bins": 6,
+      "rho": 0.01390488404916915,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -3529,12 +3509,17 @@
     },
     {
       "feature": "applprev_1_outstandingdebt_522A_min",
-      "direction": 0,
-      "rho": null,
-      "n_bins": 1,
-      "block_signs": [],
+      "direction": 1,
+      "rho": 0.7479078184067715,
+      "n_bins": 10,
+      "block_signs": [
+        1,
+        1,
+        1,
+        1
+      ],
       "constraint": 0,
-      "reason": "sin_tramos"
+      "reason": "tendencia_debil"
     },
     {
       "feature": "applprev_1_annuity_853A_std",
@@ -3553,8 +3538,8 @@
     {
       "feature": "applprev_1_credacc_credlmt_575A_mean",
       "direction": -1,
-      "rho": -0.34923165384791793,
-      "n_bins": 3,
+      "rho": -0.6361147673975444,
+      "n_bins": 10,
       "block_signs": [
         -1,
         -1,
@@ -3581,12 +3566,12 @@
     {
       "feature": "credit_bureau_a_1_totaloutstanddebtvalue_39A_min",
       "direction": 1,
-      "rho": 0.47580268847243506,
-      "n_bins": 9,
+      "rho": 0.5157530898765599,
+      "n_bins": 10,
       "block_signs": [
         1,
-        -1,
-        -1,
+        1,
+        1,
         1
       ],
       "constraint": 0,
@@ -3596,7 +3581,7 @@
       "feature": "credit_bureau_a_1_overdueamount_659A_min",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 10,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -3619,7 +3604,7 @@
       "feature": "applprev_1_credacc_credlmt_575A_min",
       "direction": 0,
       "rho": null,
-      "n_bins": 1,
+      "n_bins": 10,
       "block_signs": [],
       "constraint": 0,
       "reason": "sin_tramos"
@@ -3655,11 +3640,11 @@
     {
       "feature": "credit_bureau_a_1_nominalrate_281L_std",
       "direction": 1,
-      "rho": -0.2304029285060319,
-      "n_bins": 9,
+      "rho": -0.14874145252642776,
+      "n_bins": 10,
       "block_signs": [
         1,
-        -1,
+        1,
         1,
         -1
       ],
@@ -14346,8 +14331,8 @@
       "feature": "person_1_gender_992L_nunique",
       "source": "person_1",
       "action": "drop",
-      "rule": "R5",
-      "reason": "redundante con person_1_role_993L_nunique (|ρ| 0.99)",
+      "rule": "R0",
+      "reason": "atributo protegido: se mide su impacto, no es input",
       "evidence": {
         "gini_mean": 0.00015632860126956526,
         "gini_pos_share": 0.3684210526315789,
@@ -31584,8 +31569,8 @@
       "feature": "person_1_sex_738L_nunique",
       "source": "person_1",
       "action": "drop",
-      "rule": "R5",
-      "reason": "redundante con person_1_familystate_447L_nunique (|ρ| 0.93)",
+      "rule": "R0",
+      "reason": "atributo protegido: se mide su impacto, no es input",
       "evidence": {
         "gini_mean": 0.020430627485011347,
         "gini_pos_share": 0.631578947368421,
@@ -32589,7 +32574,11 @@
       "min_window_weeks": null,
       "redundancy_corr": 0.9,
       "corr_sample": 200000,
-      "overrides": {}
+      "overrides": {},
+      "protected_attributes": [
+        "sex_738L",
+        "gender_992L"
+      ]
     },
     "stability": {
       "reference_weeks": 20,

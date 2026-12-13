@@ -13,20 +13,16 @@ from typing import Any
 
 from credit_risk.config import Config, load_yaml
 from credit_risk.features.build import feature_list_path, load_feature_list
-from credit_risk.models.train import train
+from credit_risk.models.train import LAG_SUSPECTS, train
+from credit_risk.models.train import lag_suspects as train_lag_suspects
 
-LAG_SUSPECTS = "@lag_suspects"
 COMPARED = ("oot_stability", "oot_mean_gini", "oot_slope", "oot_resid_std", "oot_auc")
 
 
 def lag_suspects(cfg: Config, model_type: str) -> list[str]:
-    """Variables conservadas con la nota "ablación de fuga" en el artefacto (ADR-006)."""
-    flist = load_feature_list(feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, model_type))
-    return [
-        d["feature"]
-        for d in flist["decisions"]
-        if d["action"] == "keep" and "ablación de fuga" in d["reason"]
-    ]
+    """Sospechosas de desfase del artefacto del modo y modelo (ADR-006)."""
+    path = feature_list_path(cfg.paths.artifacts, cfg.leakage.mode, model_type)
+    return train_lag_suspects(load_feature_list(path))
 
 
 def resolve_block(cfg: Config, model_type: str, patterns: list[str], features: list[str]):
