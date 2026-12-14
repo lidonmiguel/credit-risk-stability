@@ -998,3 +998,61 @@ demuestra criterio, no solo código.
 
   En `tests/test_train.py`, el perfil y el modo viajan con el modelo portable y una columna
   perdida falla.
+
+## ADR-012 · API de scoring: paquete del registro, registros crudos y prueba de integración
+
+- **Estado:** aceptada (2026-12-14).
+- **Contexto:** la API debe servir el modelo del registro (alias `champion`) y devolver PD,
+  score, decisión y reason codes, con la validación de entrada de `artifacts/schema.json`. La
+  imagen se prueba en CI, donde no hay datos de Kaggle.
+- **Decisiones:**
+  1. **Entrada = registros crudos por tabla, no variables calculadas.**
+     - Así `schema.json`, el contrato de las tablas crudas, valida de verdad.
+     - Las variables se calculan con `cli.build_features`, el mismo código que en
+       entrenamiento y en Kaggle: no hay una segunda implementación que pueda divergir.
+     - Coste: ~0,5 s por solicitud, suficiente para admisión online.
+     - Alternativa descartada: recibir las 209 variables. Es más rápido, pero traslada al
+       cliente la lógica de agregación y la política anti-fuga, que es justo lo que no debe
+       duplicarse.
+  2. **Paquete de servicio exportado del registro** (`credit-risk export-serving`):
+     - El alias se resuelve a una versión y se descarga el pyfunc.
+     - Junto a él va el contrato: cortes de la estrategia, textos y redacción de los motivos,
+       perfil de nulos y SHA del esquema.
+     - La imagen no lleva el modelo: lo monta. Así no depende de la base de datos de MLflow ni
+       de rutas absolutas de la máquina que entrenó.
+     - `/health` expone versión y run. Promover = mover el alias y volver a exportar.
+  3. **PD del pyfunc del registro, sin reimplementarla:**
+     - SHAP sobre la misma matriz que da la PD (`registry.model_frame`, compartida).
+     - Las versiones ya registradas llevan su clase serializada, así que la función vive en
+       el módulo y no en la clase.
+  4. **Fail-loud:**
+     - `422 contract`: tabla o columna desconocida, tipo no convertible, `case_id`
+       incoherente o columna de solo entrenamiento, con la ruta de cada error;
+     - `422 input_out_of_profile`: control de entrada de ADR-011. Con un caso solo aplica la
+       regla del 100 %, así que las 29 variables que nunca faltan en el OOT son
+       obligatorias;
+     - una fuente opcional ausente (p. ej. buró) se puntúa con normalidad.
+  5. **Modelo de demostración sintético por el pipeline real** (`serving.demo`): raw
+     sintético → `build_features` → `train` → `register_run` → `export_serving`. Lo usan los
+     tests (`tests/test_serving.py`) y CI. No es un mock: si cambia el pipeline, la demo
+     cambia con él.
+  6. **Imagen:**
+     - Python 3.12, la versión con la que se registró el pyfunc;
+     - extra `serving` (`mlflow-skinny`, sin catboost ni optuna) con las versiones del lock
+       de CI;
+     - usuario sin privilegios, `HEALTHCHECK`;
+     - `.dockerignore` en lista blanca: ni datos ni modelos ni credenciales.
+- **Verificación:**
+  - Con el champion real, el caso 57543 del test público da la misma PD, al bit
+    (0,0296284858697254), que el notebook de Kaggle.
+  - Tests:
+    - las variables de la API son idénticas a las del dataset de entrenamiento en 5 casos;
+    - la PD es la del pyfunc;
+    - la carta usa la redacción neutra de la edad;
+    - 7 violaciones de contrato dan 422 con su ruta;
+    - sin datos obligatorios, 422; sin fuentes opcionales, 200;
+    - sin modelo, 503.
+  - CI: la imagen arranca `healthy` y `scripts/smoke_api.py` pasa por HTTP.
+- **Hallazgo de la demo:** el test de la carta detectó que la restricción de monotonía de la
+  edad del modelo sintético tenía el signo cambiado. La variable son días cumplidos
+  (positiva), así que va −1; con +1 el modelo la ignoraba (ganancia 0).

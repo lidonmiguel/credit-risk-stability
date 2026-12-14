@@ -98,7 +98,9 @@ def main() -> None:
             ((bands["sample"] == "OOT 77–91") & ~bands["oe"].between(0.8, 1.2)).sum()
         ),
     }
-    (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
+    (out / "summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     with pd.option_context("display.width", 160, "display.float_format", "{:.4f}".format):
         print(disc.to_string(index=False), "\n")
         print(bands.to_string(index=False), "\n")

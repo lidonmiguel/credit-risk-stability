@@ -1,0 +1,17 @@
+{
+  "run": "lgbm_champion_strict",
+  "hosmer_lemeshow": {
+    "calibración 69–76": {
+      "statistic": 11.753603572713475,
+      "dof": 8,
+      "p_value": 0.16254069184228412
+    },
+    "OOT 77–91": {
+      "statistic": 88.94279080936694,
+      "dof": 8,
+      "p_value": 7.621156236815008e-16
+    }
+  },
+  "gini_drop_oof_to_oot_pp": -5.753149284386083,
+  "oot_grades_oe_outside_0_8_1_2": 2
+}

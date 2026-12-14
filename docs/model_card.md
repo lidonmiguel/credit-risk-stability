@@ -2,15 +2,15 @@
 
 > Formato inspirado en *Model Cards for Model Reporting* (Mitchell et al., 2019) y en la
 > documentación habitual de validación de modelos de riesgo. Secciones 1–6 al cierre de la
-> semana 4 (2026-12-13); 7–9, en las semanas 5–6.
+> semana 4 (2026-12-13); 7–10, en las semanas 5–6 (2026-12-14).
 
 ## 1. Detalles del modelo
 - **Nombre / versión:** `credit-risk-pd`, run `lgbm_champion_strict`
   (`configs/model_lgbm_champion.yaml`; métricas en `reports/metrics/lgbm_champion_strict.json`,
   run de MLflow con el mismo nombre). El bundle (`models/lgbm_champion_strict/model.joblib`)
   guarda modelo, calibrador, lista de variables y su SHA-256.
-- **Tipo:** LightGBM binario (438 árboles, 142 hojas, `learning_rate` 0,05) con 114
-  restricciones de monotonía derivadas de la WoE (método `intermediate`, ADR-009) y
+- **Tipo:** LightGBM binario (477 árboles, 142 hojas, `learning_rate` 0,05) con 114
+  restricciones de monotonía derivadas de la WoE (método `basic`, ADR-009) y
   calibración Platt (sigmoide) sobre el margen.
 - **Variables:** 209, todas en modo `strict` (solo información conocida en `date_decision`).
   Excluidas por la ablación de ADR-008: las 21 sospechosas de desfase de extracción y el
@@ -83,7 +83,7 @@ sobre el margen; ECE y Brier, sobre la PD recalibrada (entre paréntesis, antes 
 | Desarrollo (OOF, folds 27–76) | 50 semanas | 0,817 (folds 0,819 ± 0,008) | 0,633 | 0,631 | 0,614 | 0,483 | — | — | — |
 | Calibración (69–76) | 66.053 | 0,833 | 0,667 | — | — | 0,513 | 0,0010 (0,0060) | 1,00 (0,80) | 0,0211 |
 | Out-of-time (77–91) | 159.461 | **0,845** | 0,691 | 0,683 | **0,666** | 0,538 | 0,0029 (0,0092) | 0,88 (0,70) | 0,0195 |
-| Kaggle private LB | — | — | — | — | pendiente (semana 5) | — | — | — | — |
+| Kaggle (test oculto, posterior) | — | — | — | — | **0,403** privado / 0,480 público | — | — | — | — |
 
 - **Componentes de la estabilidad OOT:** Gini medio 0,683, pendiente +0,0028 (no penaliza),
   dispersión de residuos 0,033. La comparación justa con otros modelos es en el mismo OOT
@@ -252,3 +252,26 @@ frente a la ventana de calibración (69–76). Cada señal se clasifica en OK, W
 El scoring de solvencia de personas físicas se considera un sistema de alto riesgo en el AI Act
 europeo. Este proyecto documenta explicabilidad, calibración, equidad y monitorización como
 ejercicio, sin pretender cumplimiento formal.
+
+## 10. Despliegue y validación (semana 6)
+- **Registro → servicio:** `credit-risk export-serving --alias champion` resuelve el alias a
+  una versión (`credit-risk-pd` v1) y exporta el modelo MLflow con su contrato:
+  - cortes de la estrategia (PD ≤ 3,05 % aprobar, > 5,59 % denegar);
+  - textos de los motivos y redacción de la carta;
+  - perfil de nulos de entrada.
+
+  La imagen Docker no lleva el modelo: lo monta, así que promover es mover el alias y volver
+  a exportar.
+- **API** (`serving/api.py`):
+  - recibe los registros crudos, validados contra `artifacts/schema.json`;
+  - calcula las variables con el pipeline de entrenamiento: misma PD, al bit, que el notebook
+    de Kaggle en un caso real;
+  - devuelve PD, score, decisión y reason codes (carta = registro).
+  - Rechaza con 422 lo que se sale del contrato o del perfil de entrada.
+- **Kaggle:** privado 0,403 / público 0,480, frente al techo honesto de ≈ 0,53. El test
+  oculto se sale del perfil de entrada (ADR-011); el hueco restante es una issue abierta.
+- **Validación independiente:** apto con condiciones ([informe](validation_report.md)):
+  - recalibrar por evento antes de usar la PD en pricing;
+  - resolver el uso de la edad;
+  - control de entrada obligatorio;
+  - ratificar la política 80/10.

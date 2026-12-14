@@ -350,6 +350,16 @@ def test_champion_config_excludes_lag_suspects_and_patterns(gbdt_project, tmp_pa
     assert m["n_features"] == 2
 
 
+def test_exclude_pattern_that_matches_nothing_fails(gbdt_project):
+    """Un patrón sin coincidencias (errata, '\\r' de un fichero) no da un run idéntico en silencio,
+    aunque otros patrones sí coincidan."""
+    cfg, model_path = gbdt_project
+    with pytest.raises(ValueError, match="sin coincidencias"):
+        train(cfg, model_path, exclude=("noise", "x1\r"))
+    with pytest.raises(ValueError, match="no_existe"):
+        train(cfg, model_path, exclude=("no_existe",))
+
+
 def test_check_monotone_flags_violations_only_without_constraints(gbdt_project):
     from credit_risk.models.gbdt import check_monotone, fit_lgbm_fixed
 

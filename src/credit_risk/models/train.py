@@ -270,9 +270,12 @@ def prepare(
         df, d, cfg.leakage, cfg.features.selection.protected_attributes
     )
     feats = resolve_model_features(candidates, flist)
+    # Cada patrón tiene que quitar algo: uno sin coincidencias (una errata, un salto de línea
+    # \r colado desde un fichero) daría un run "sin X" idéntico al de referencia, en silencio
+    unmatched = [pat for pat in exclude if not any(fnmatch(f, pat) for f in feats)]
+    if unmatched:
+        raise ValueError(f"Patrones de exclusión sin coincidencias: {unmatched!r}")
     dropped = [f for f in feats if any(fnmatch(f, pat) for pat in exclude)]
-    if exclude and not dropped:
-        raise ValueError(f"Ningún patrón de {exclude} coincide con alguna feature")
     feats = [f for f in feats if f not in dropped]
     if mcfg.get("monotone_constraints"):  # solo las de las variables que entran al modelo
         mcfg["monotone_constraints"] = {
