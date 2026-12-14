@@ -778,13 +778,25 @@ demuestra criterio, no solo código.
 
      - **El O/E exige efecto y significación.** Con ~200 impagos por semana (~25 en los
        menores de 25), una desviación del 10 % puede ser ruido. z = (O − E) / √Σp(1 − p).
-     - **Por grupo se vigila el cambio, no el nivel.**
-       - *Problema:* la primera versión evaluaba el O/E de cada grupo frente a 1. Los niveles
-         ya conocidos (mujeres 0,72, menores de 25 1,47) daban ALERT en 13 de 15 semanas, y una
-         alarma permanente deja de leerse.
+     - **Por grupo se vigila el cambio, no el nivel.** El criterio **se cambió tras la
+       primera ejecución** (2026-12-14) y se deja constancia aquí:
+       - *Primera versión:* evaluaba el O/E de cada grupo frente a 1, con los mismos umbrales
+         que el global. Sobre el OOT del champion daba:
+         - estado global ALERT en 13 de 15 semanas;
+         - sexo en ALERT 12 semanas;
+         - edad en ALERT 7 y en WARNING 5.
+       - *Por qué se cambió:* casi todas esas alarmas repetían niveles ya conocidos y
+         documentados (mujeres 0,72, menores de 25 1,47; ADR-009). Una alarma que suena todas
+         las semanas no aporta información: no distingue «sigue igual» de «ha empeorado», y
+         acaba sin leerse, que es justo el fallo que la monitorización debe evitar.
        - *Ahora:* los esperados del grupo se ajustan por su O/E de referencia y por el O/E
          global de la semana. Se alarma si el grupo se descalibra **más que la cartera**
-         respecto a su nivel.
+         respecto a su nivel. Resultado: 2 OK, 11 WARNING y 2 ALERT. Las 2 ALERT son de O/E
+         global (la caída del impago), y la edad y el sexo bajan a WARNING en 8 y 2 semanas.
+       - *Qué no cambia:* el umbral global, que sigue frente a 1.
+       - *Riesgo aceptado:* un grupo que ya empezara mal no alarma por su nivel. Por eso el
+         nivel se revisa aparte (siguiente punto) y un test fija el comportamiento
+         (`test_known_group_level_is_not_an_alarm_but_a_change_is`).
        - *El nivel no se pierde:* se reporta (`oe`, `oe_ref`), está en la model card y se
          revisa en el comité trimestral.
      - **La brecha por sexo se vigila como aumento** frente a la de referencia (1,6×). No se
@@ -819,7 +831,15 @@ demuestra criterio, no solo código.
      - **Con la etiqueta inmediata, la ventana móvil sigue la caída del prior.** El O/E
        agregado pasa de 0,88 a 0,96.
      - **Con un retraso realista no aporta semana a semana.** Con 4 semanas mejora el O/E en
-       5 de 15 semanas, y en producción el impago tarda meses en madurar. El O/E semanal oscila
+       5 de 15 semanas, y **4 semanas es optimista**:
+       - en consumo, la definición habitual de impago (90 días de mora dentro de una ventana
+         de desempeño) hace que la etiqueta de una cohorte tarde **meses** en madurar;
+       - con ese retraso, una ventana móvil calibraría siempre con un prior aún más antiguo, y
+         su ventaja se reduce todavía más.
+
+       Esto refuerza la recalibración por evento: se dispara con la señal de O/E de las
+       cohortes ya maduras y se valida antes de aplicarla, en lugar de perseguir cada semana un
+       prior que no se observa a tiempo. El O/E semanal oscila
        entre 0,74 y 1,13, con impagos del 1,8 % al 2,8 % según la semana. Esa variación es en
        gran parte ruido y choques de una semana, que ninguna ventana de 8 semanas con retraso
        puede seguir.
@@ -883,8 +903,10 @@ demuestra criterio, no solo código.
        y −0,102), y el primero tiene además cumplimiento pendiente.
 - **Limitaciones:**
   - **El OOT es retrospectivo:** el impago de todas las semanas se conoce a la vez. El
-    retraso de 4 semanas del challenger es una aproximación; el real depende de la definición
-    de impago, que la competición no publica.
+    retraso de 4 semanas del challenger es una cota optimista. El real, con impago a 90 días,
+    es de meses, y depende de la definición de la competición, que no se publica. Las señales
+    de O/E y Gini del informe semanal llegarían con ese mismo retraso; solo el drift es
+    inmediato.
   - **Grupos pequeños:** los umbrales por grupo pierden potencia; por debajo de 10 impagos
     esperados el estado es `n/a`.
 - **Tests:**
