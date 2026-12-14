@@ -44,3 +44,5 @@ htmlcov/
 kaggle/build/
 build/
 dist/
+serving_model/
+demo/

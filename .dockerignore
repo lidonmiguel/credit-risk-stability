@@ -1,0 +1,8 @@
+# Lista blanca: a la imagen solo va el código y su lock. Nunca datos, modelos ni credenciales.
+*
+!pyproject.toml
+!README.md
+!src/
+!requirements/
+**/__pycache__
+**/*.pyc

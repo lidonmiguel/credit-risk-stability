@@ -1,62 +1,101 @@
-"""API de scoring. Carga el modelo *champion* del registro de MLflow.
+"""API de scoring con el modelo de un alias del registro (paquete de ``export-serving``).
 
-Arranque:  uvicorn credit_risk.serving.api:app --port 8000
+Arranque::
+
+    credit-risk export-serving --alias champion --out serving_model
+    SERVING_DIR=serving_model uvicorn credit_risk.serving.api:app --port 8000
+
+Errores (siempre explícitos; nada se puntúa en silencio):
+
+- **422 ``contract``:** tabla o columna desconocida, tipo no convertible o ``case_id``
+  incoherente, con la ruta de cada error (validación contra ``schema.json``).
+- **422 ``input_out_of_profile``:** falta una variable que en desarrollo nunca falta
+  (control de entrada, ``monitoring.input_checks``).
+- **503:** no hay paquete de modelo cargable.
 """
 
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 
-import pandas as pd
 from fastapi import FastAPI, HTTPException
 
-from credit_risk.models.calibration import pd_to_score
+from credit_risk.monitoring.input_checks import InputDriftError
+from credit_risk.serving.rawio import ContractError
 from credit_risk.serving.schemas import ScoreRequest, ScoreResponse
 
-MODEL_URI = os.getenv("MODEL_URI", "models:/credit-risk-pd@champion")
-APPROVE_BELOW = float(os.getenv("APPROVE_BELOW", "0.03"))
-DECLINE_ABOVE = float(os.getenv("DECLINE_ABOVE", "0.10"))
-
-app = FastAPI(title="Credit Risk Scoring API", version="0.1.0")
-_model = None
+app = FastAPI(title="Credit Risk Scoring API", version="1.0.0")
 
 
-def get_model():
-    global _model
-    if _model is None:
-        import mlflow
-
-        _model = mlflow.pyfunc.load_model(MODEL_URI)
-    return _model
+def serving_dir() -> str:
+    return os.getenv("SERVING_DIR", "serving_model")
 
 
-def decide(pd_: float) -> str:
-    if pd_ < APPROVE_BELOW:
-        return "APPROVE"
-    if pd_ > DECLINE_ABOVE:
-        return "DECLINE"
-    return "REVIEW"
+@lru_cache(maxsize=1)
+def _load(path: str):
+    from credit_risk.serving.scorer import Scorer
+
+    return Scorer(path)
+
+
+def get_scorer():
+    try:
+        return _load(serving_dir())
+    except Exception as exc:  # noqa: BLE001 - cualquier fallo de carga es "no disponible"
+        raise HTTPException(503, f"Modelo no disponible en {serving_dir()}: {exc}") from exc
+
+
+def _model_info(meta: dict) -> dict:
+    r = meta["registry"]
+    return {
+        "name": r["name"],
+        "alias": r["alias"],
+        "version": r["version"],
+        "run_name": meta["run_name"],
+        "run_id": r["run_id"],
+    }
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "model_uri": MODEL_URI}
+def health() -> dict:
+    s = get_scorer()
+    return {"status": "ok", "model": _model_info(s.meta), "schema_sha256": s.meta["schema_sha256"]}
+
+
+@app.get("/contract")
+def contract() -> dict:
+    """Qué espera la API: tablas y columnas del contrato, variables obligatorias y cortes."""
+    s = get_scorer()
+    prof = s.meta["input_check"]["null_profile"]
+    p_max = s.meta["input_check"]["cfg"]["full_null_p"]
+    return {
+        "tables": {t: sorted(cols) for t, cols in s.schema.items() if t != "base"},
+        "required_features": sorted(f for f, v in prof.items() if v["ref"] < p_max),
+        "cutoffs": s.meta["cutoffs"],
+        "score": s.meta["score"],
+        "leakage_mode": s.meta["leakage_mode"],
+    }
 
 
 @app.post("/score", response_model=ScoreResponse)
 def score(req: ScoreRequest) -> ScoreResponse:
+    s = get_scorer()
     try:
-        model = get_model()
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail=f"Modelo no disponible: {exc}") from exc
-
-    X = pd.DataFrame([req.features])
-    pd_ = float(model.predict(X)[0])
+        r = s.score(req.case_id, req.date_decision, req.tables)
+    except ContractError as exc:
+        raise HTTPException(422, {"type": "contract", "errors": exc.errors}) from exc
+    except InputDriftError as exc:
+        detail = {"type": "input_out_of_profile", "violations": exc.violations}
+        raise HTTPException(422, detail) from exc
+    c = s.meta["cutoffs"]
     return ScoreResponse(
-        case_id=req.case_id,
-        pd=pd_,
-        score=float(pd_to_score([pd_])[0]),
-        decision=decide(pd_),
-        reasons=[],  # TODO: integrar explain.reason_codes con el modelo cargado
-        model_version=MODEL_URI,
+        case_id=r.case_id,
+        pd=r.pd,
+        score=r.score,
+        decision=r.decision,
+        reasons=r.reasons,
+        model=_model_info(s.meta),
+        cutoffs={"approve_max_pd": c["approve_max_pd"], "decline_min_pd": c["decline_min_pd"]},
+        timings_ms=r.timings_ms,
     )

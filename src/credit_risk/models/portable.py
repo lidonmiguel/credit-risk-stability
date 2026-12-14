@@ -42,9 +42,41 @@ def null_check_cfg(cfg: Config) -> NullCheckCfg:
     )
 
 
+def run_leakage_mode(cfg: Config, run_name: str) -> str:
+    """Modo de fechas (strict/competition) con el que se entrenó el run: decide cómo se
+    construyen sus variables y viaja con el modelo (Kaggle, API)."""
+    report = Path(cfg.paths.reports) / "metrics" / f"{run_name}.json"
+    return json.loads(report.read_text(encoding="utf-8"))["leakage_mode"]
+
+
+def run_input_check(cfg: Config, run_name: str, features: list[str]) -> tuple[str, dict]:
+    """Modo de fechas y perfil de nulos de entrada del run (``monitoring.input_checks``).
+
+    Referencia: el OOT (últimas ``split.holdout_weeks`` semanas); variación: las últimas
+    ``monitoring.input_null_var_weeks``.
+    """
+    from credit_risk.models.train import load_feature_frame
+
+    mode = run_leakage_mode(cfg, run_name)
+    cfg = cfg.model_copy(update={"leakage": cfg.leakage.model_copy(update={"mode": mode})})
+    check_cfg = null_check_cfg(cfg)
+    df = load_feature_frame(cfg, features, "train")
+    weeks = df[cfg.data.week_col]
+    last = int(weeks.max())
+    ref = (last - cfg.split.holdout_weeks + 1, last)
+    var = (last - cfg.monitoring.input_null_var_weeks + 1, last)
+    profile = null_profile(df, features, weeks, ref, var, check_cfg)
+    return mode, {
+        "cfg": asdict(check_cfg),
+        "ref_weeks": list(ref),
+        "var_weeks": list(var),
+        "null_profile": profile,
+    }
+
+
 def export_portable(cfg: Config, run_name: str, out_dir: str | Path) -> Path:
     """Escribe ``booster.txt`` y ``model.json`` del run ``run_name`` en ``out_dir``."""
-    from credit_risk.models.train import load_feature_frame, load_run
+    from credit_risk.models.train import load_run
 
     bundle, _ = load_run(cfg, run_name)
     model, cal = bundle["model"], bundle["calibrator"]
@@ -55,19 +87,7 @@ def export_portable(cfg: Config, run_name: str, out_dir: str | Path) -> Path:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     features = list(bundle["features"])
-    # el modo de fechas del run (strict/competition) decide cómo se construyen sus variables:
-    # viaja con el modelo para que el notebook de Kaggle construya el test igual
-    report = Path(cfg.paths.reports) / "metrics" / f"{run_name}.json"
-    mode = json.loads(report.read_text(encoding="utf-8"))["leakage_mode"]
-    cfg = cfg.model_copy(update={"leakage": cfg.leakage.model_copy(update={"mode": mode})})
-    check_cfg = null_check_cfg(cfg)
-    m = cfg.monitoring
-    df = load_feature_frame(cfg, features, "train")
-    weeks = df[cfg.data.week_col]
-    last = int(weeks.max())
-    ref = (last - cfg.split.holdout_weeks + 1, last)
-    var = (last - m.input_null_var_weeks + 1, last)
-    profile = null_profile(df, features, weeks, ref, var, check_cfg)
+    mode, input_check = run_input_check(cfg, run_name, features)
     (out / "booster.txt").write_text(model.booster_.model_to_string(), encoding="utf-8")
     meta = {
         "run_name": run_name,
@@ -76,12 +96,7 @@ def export_portable(cfg: Config, run_name: str, out_dir: str | Path) -> Path:
         "calibration": {"method": cal.method, **cal.params()},
         "feature_list_sha256": bundle.get("feature_list_sha256"),
         "lightgbm_version": __import__("lightgbm").__version__,
-        "input_check": {
-            "cfg": asdict(check_cfg),
-            "ref_weeks": list(ref),
-            "var_weeks": list(var),
-            "null_profile": profile,
-        },
+        "input_check": input_check,
     }
     (out / "model.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return out

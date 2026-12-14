@@ -400,6 +400,21 @@ def cmd_register(args: argparse.Namespace) -> None:
         print(f"{cfg.tracking.registered_model} v{v} @{e['alias']} <- {e['run']}")
 
 
+def cmd_export_serving(args: argparse.Namespace) -> None:
+    """Paquete de servicio de la API: modelo del alias del registro + contrato (semana 6)."""
+    from credit_risk.config import load_config
+    from credit_risk.serving.package import export_serving
+
+    cfg = load_config(args.config)
+    out = export_serving(cfg, args.alias, args.out)
+    meta = __import__("json").loads((out / "serving.json").read_text(encoding="utf-8"))
+    r, c = meta["registry"], meta["cutoffs"]
+    print(
+        f"{r['name']} v{r['version']} @{r['alias']} ({meta['run_name']}) -> {out}/\n"
+        f"cortes: aprobar PD ≤ {c['approve_max_pd']:.4f}; denegar PD > {c['decline_min_pd']:.4f}"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="credit-risk")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -415,6 +430,7 @@ def main() -> None:
         "evaluate": cmd_evaluate,
         "drift": cmd_drift,
         "register": cmd_register,
+        "export-serving": cmd_export_serving,
     }.items():
         p = sub.add_parser(name)
         p.add_argument("--config", default="configs/base.yaml")
@@ -430,6 +446,9 @@ def main() -> None:
             p.add_argument("--train-from-week", type=int, help="sobrescribe el del artefacto")
             p.add_argument("--run-name", help="nombre del run y del JSON de métricas")
             p.add_argument("--feature-list", help="otro artefacto de features (p. ej. el strict)")
+        if name == "export-serving":
+            p.add_argument("--alias", default="champion")
+            p.add_argument("--out", default="serving_model", help="directorio del paquete")
         if name == "tune":
             p.add_argument("--trials", type=int, help="≤ 50; por defecto, tuning.n_trials")
             p.add_argument("--out", default="configs/model_lgbm_tuned.yaml")

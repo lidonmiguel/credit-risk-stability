@@ -1,4 +1,4 @@
-.PHONY: install data eda features stability select train tune ablate evaluate drift register kaggle serve test lint format clean
+.PHONY: install data eda features stability select train tune ablate evaluate drift register kaggle export-serving demo serve docker-build docker-run smoke test lint format clean
 
 MODEL ?= lgbm
 RUN ?= lgbm_champion_strict
@@ -59,8 +59,27 @@ register:
 kaggle:
 	python scripts/build_kaggle_bundle.py
 
+# API (semana 6): paquete del alias champion del registro → uvicorn o Docker
+ALIAS ?= champion
+SERVING_DIR ?= serving_model
+export-serving:
+	python -m credit_risk.cli export-serving --alias $(ALIAS) --out $(SERVING_DIR)
+
+# Modelo sintético por el pipeline real (sin datos): lo usan los tests y CI
+demo:
+	python -m credit_risk.serving.demo --out demo
+
 serve:
-	uvicorn credit_risk.serving.api:app --reload --port 8000
+	SERVING_DIR=$(SERVING_DIR) uvicorn credit_risk.serving.api:app --port 8000
+
+docker-build:
+	docker build -f docker/Dockerfile -t credit-risk-api .
+
+docker-run:
+	docker run --rm -p 8000:8000 -v "$(CURDIR)/$(SERVING_DIR):/srv/model:ro" credit-risk-api
+
+smoke:
+	python scripts/smoke_api.py --url http://localhost:8000 --request demo/request.json
 
 test:
 	pytest --cov=credit_risk --cov-report=term-missing

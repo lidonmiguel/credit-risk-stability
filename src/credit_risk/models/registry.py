@@ -82,6 +82,18 @@ def promotion_check(champion: Candidate, challenger: Candidate) -> tuple[bool, l
 
 
 # --------------------------------------------------------------------------- MLflow
+def model_frame(bundle: dict, df) -> pd.DataFrame:
+    """Matriz del modelo: variables en su orden; texto → número (nulo si no lo es).
+
+    La usan el ``predict`` del pyfunc y los reason codes de la API (SHAP sobre la misma
+    matriz que da la PD).
+    """
+    x = pd.DataFrame(df).reindex(columns=bundle["features"])
+    for c in x.select_dtypes(include="object").columns:
+        x[c] = pd.to_numeric(x[c], errors="coerce")
+    return x
+
+
 def _pyfunc_class():
     import mlflow
 
@@ -94,10 +106,10 @@ def _pyfunc_class():
             self.bundle = joblib.load(context.artifacts["bundle"])
 
         def predict(self, context, model_input, params=None):
+            from credit_risk.models.registry import model_frame
+
             b = self.bundle
-            x = pd.DataFrame(model_input).reindex(columns=b["features"])
-            for c in x.select_dtypes(include="object").columns:
-                x[c] = pd.to_numeric(x[c], errors="coerce")
+            x = model_frame(b, model_input)
             model = b["model"]
             raw = model.predict_proba(x)
             raw = raw[:, 1] if np.ndim(raw) == 2 else raw

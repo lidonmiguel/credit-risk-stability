@@ -27,7 +27,14 @@ import pandas as pd
 
 
 class InputDriftError(ValueError):
-    """La entrada no se parece a la de desarrollo: no se puntúa en silencio."""
+    """La entrada no se parece a la de desarrollo: no se puntúa en silencio.
+
+    ``violations``: una entrada por variable (feature, ref, obs, tol, rule).
+    """
+
+    def __init__(self, msg: str, violations: list[dict] | None = None):
+        super().__init__(msg)
+        self.violations = violations or []
 
 
 @dataclass(frozen=True)
@@ -88,5 +95,6 @@ def assert_null_rates(
     if len(bad):
         detail = bad.sort_values("obs", ascending=False).head(10).to_string(index=False)
         raise InputDriftError(
-            f"{len(bad)} variables con nulos fuera de perfil (n={len(df)}):\n{detail}"
+            f"{len(bad)} variables con nulos fuera de perfil (n={len(df)}):\n{detail}",
+            bad.to_dict("records"),
         )

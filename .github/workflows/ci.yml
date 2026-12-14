@@ -33,10 +33,42 @@ jobs:
           pip install --no-deps -e .
       - name: Install (latest)
         if: matrix.deps == 'latest'
-        run: pip install -e ".[dev,tracking,viz,gbdt]"
+        run: pip install -e ".[dev,tracking,viz,gbdt,serving]"
       - name: Lint
         run: |
           ruff check src tests notebooks
           ruff format --check src tests notebooks
       - name: Tests
         run: pytest --cov=credit_risk --cov-report=xml
+
+  # Prueba de integración de la imagen de la API (semana 6). Sin datos de Kaggle: el modelo de
+  # demostración recorre el pipeline real (raw sintético → features → train → registro →
+  # paquete) y la prueba se hace por HTTP contra el contenedor.
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (pinned)
+        run: |
+          pip install -r requirements/ci-py312.txt
+          pip install --no-deps -e .
+      - name: Demo model -> registry -> serving package
+        run: python -m credit_risk.serving.demo --out demo
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t credit-risk-api:ci .
+      - name: Run container
+        run: |
+          docker run -d --name api -p 8000:8000 \
+            -v "$PWD/demo/serving_model:/srv/model:ro" credit-risk-api:ci
+      - name: Integration test (HTTP)
+        run: python scripts/smoke_api.py --url http://localhost:8000 --request demo/request.json
+      - name: Container health and logs
+        if: always()
+        run: |
+          docker inspect --format '{{.State.Health.Status}}' api || true
+          docker logs api || true
