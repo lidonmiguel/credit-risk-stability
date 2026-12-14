@@ -59,6 +59,34 @@ def test_reason_codes_only_risk_increasing_contributions():
     assert np.isclose(out.attrs["contributions"].iloc[0, 0], 0.5)
 
 
+def test_letter_has_exactly_the_internal_reasons_including_age():
+    """Decisión de ADR-009: la carta no oculta motivos; solo puede cambiar la redacción."""
+    import inspect
+
+    from credit_risk.config import load_config
+    from credit_risk.explain.reason_codes import letter_reasons, reason_record
+
+    age = "person_1_birth_259D_days_max"
+    contrib = pd.DataFrame(
+        {age: [0.9, 0.0, -0.2], "annuity_780A": [0.3, 0.4, 0.1], "x": [0.1, -0.1, 0.05]},
+        index=pd.Index([10, 11, 12], name="case_id"),
+    )
+    record = reason_record(top_reasons(contrib, k=4, text=lambda f: f"tech:{f}"))
+    wording = load_config("configs/base.yaml").explain.reason_wording
+    letter = letter_reasons(record, wording)
+
+    key = ["case", "rank", "feature"]
+    pd.testing.assert_frame_equal(letter[key], record[key])  # mismos motivos y mismo orden
+    first = letter[(letter["case"] == 10) & (letter["rank"] == 1)].iloc[0]
+    assert first["feature"] == age and first["text"] == wording[age]  # la edad sale, redactada
+    assert len(letter[letter["case"] == 12]) == 2  # huecos sin motivo: no se inventan
+    # no hay forma de quitar motivos: la redacción vacía se rechaza y no existe filtro
+    with pytest.raises(ValueError, match="escala"):
+        letter_reasons(record, {age: ""})
+    assert list(inspect.signature(letter_reasons).parameters) == ["record", "wording"]
+    assert all(isinstance(w, str) and w.strip() for w in wording.values())
+
+
 # --------------------------------------------------------------------------- estrategia
 def test_cutoffs_bands_and_swap_set():
     from credit_risk.evaluation.strategy import band_table, decision_summary, fit_cutoffs, swap_set

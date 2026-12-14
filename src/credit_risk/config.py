@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 
 class Paths(BaseModel):
@@ -204,6 +204,14 @@ class TrackingCfg(BaseModel):
     registered_model: str = "credit-risk-pd"
 
 
+class ExplainCfg(BaseModel):
+    """Reason codes (ADR-009): la carta lleva los mismos motivos que el registro interno."""
+
+    reason_codes: int = 4
+    # Redacción neutra por variable para la carta. Solo cambia el texto, nunca qué motivos salen.
+    reason_wording: dict[str, str] = Field(default_factory=dict)
+
+
 class StrategyCfg(BaseModel):
     """Corte de negocio (semana 4): fijado en la ventana de calibración y aplicado al OOT."""
 
@@ -225,6 +233,7 @@ class Config(BaseModel):
     monitoring: MonitoringCfg
     tracking: TrackingCfg
     strategy: StrategyCfg = StrategyCfg()
+    explain: ExplainCfg = ExplainCfg()
 
 
 def load_yaml(path: str | Path) -> dict[str, Any]:

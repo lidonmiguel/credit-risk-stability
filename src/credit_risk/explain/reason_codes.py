@@ -6,11 +6,15 @@
 - **Reason codes:** solo contribuciones que **aumentan** el riesgo (SHAP > 0). Una variable
   que reduce el riesgo nunca es motivo de denegación; si una solicitud tiene menos de ``k``
   contribuciones positivas, los huecos quedan vacíos en vez de rellenarse con motivos falsos.
+- **Carta = registro interno** (ADR-009): la carta al cliente lleva exactamente los mismos
+  motivos, en el mismo orden, que el registro interno. Solo puede cambiar la **redacción**
+  (``reason_wording``, texto neutro). No hay mecanismo para ocultar un motivo: si uno no se
+  puede mostrar, se escala a cumplimiento como cuestión sobre la variable.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -49,6 +53,7 @@ def top_reasons(
     cada motivo (trazabilidad del texto al modelo).
     """
     values = contrib.to_numpy()
+    k = min(k, values.shape[1])
     order = np.argsort(-values, axis=1)[:, :k]
     cols = np.array(contrib.columns)
     rows = np.arange(len(values))
@@ -64,3 +69,48 @@ def top_reasons(
     res.attrs["features"] = pd.DataFrame(feats, index=contrib.index)
     res.attrs["contributions"] = pd.DataFrame(vals, index=contrib.index)
     return res
+
+
+def reason_record(reasons: pd.DataFrame) -> pd.DataFrame:
+    """Registro interno en formato largo: una fila por solicitud y motivo.
+
+    Columnas: ``case`` (índice de ``reasons``), ``rank`` (1..k), ``feature``, ``shap`` y
+    ``text``. Los huecos (menos de k motivos positivos) no generan fila.
+    """
+    feats, contribs = reasons.attrs["features"], reasons.attrs["contributions"]
+    rows = []
+    for j, col in enumerate(reasons.columns, start=1):
+        rows.append(
+            pd.DataFrame(
+                {
+                    "case": reasons.index,
+                    "rank": j,
+                    "feature": feats[col].to_numpy(),
+                    "shap": contribs[col].to_numpy(),
+                    "text": reasons[col].to_numpy(),
+                }
+            )
+        )
+    out = pd.concat(rows, ignore_index=True)
+    out = out[out["feature"].notna()]
+    return out.sort_values(["case", "rank"], kind="stable").reset_index(drop=True)
+
+
+def letter_reasons(record: pd.DataFrame, wording: Mapping[str, str] | None = None) -> pd.DataFrame:
+    """Motivos de la carta de denegación: los **mismos** del registro interno.
+
+    ``wording`` solo cambia el texto de una variable (redacción neutra); no puede vaciarlo ni
+    quitar el motivo. Devuelve ``case``, ``rank``, ``feature`` y ``text``.
+    """
+    wording = dict(wording or {})
+    empty = [f for f, w in wording.items() if not isinstance(w, str) or not w.strip()]
+    if empty:
+        raise ValueError(f"Redacción vacía para {empty}: un motivo no se oculta, se escala")
+    letter = record[["case", "rank", "feature"]].copy()
+    letter["text"] = [
+        wording.get(f, txt) for f, txt in zip(record["feature"], record["text"], strict=True)
+    ]
+    same = letter[["case", "rank", "feature"]].reset_index(drop=True)
+    if not same.equals(record[["case", "rank", "feature"]].reset_index(drop=True)):
+        raise AssertionError("La carta no coincide con el registro interno")
+    return letter

@@ -568,8 +568,8 @@ demuestra criterio, no solo código.
     - regla de ablación y resolución de `@lag_suspects`.
 
 ## ADR-009 · Explicabilidad, monotonía verificada, equidad y estrategia de decisión
-- **Fecha:** 2026-12-13 · **Estado:** aceptada; el uso de la edad está pendiente de validar por
-  cumplimiento normativo.
+- **Fecha:** 2026-12-13; decisiones del 2026-12-14 · **Estado:** aceptada. El uso de la edad
+  está **pendiente de cumplimiento normativo**.
 - **Contexto:** semana 4, sobre el champion `strict` de ADR-008. Notebooks 05–07; métricas en
   el OOT 77–91 con la PD recalibrada.
 - **Decisiones:**
@@ -594,22 +594,66 @@ demuestra criterio, no solo código.
        `pmts_month_158T` ↔ `pmts_month_706T` corregido, y con la tabla, la agregación y la
        unidad de cada variable derivada (`explain/describe.py`).
      - **Cobertura:** el 100 % de las denegaciones del OOT tiene 4 motivos.
-     - **La edad aparece como primer motivo en el 2 % de las denegaciones.** Comunicarla al
-       cliente es sensible. Se recomienda una regla de presentación que la salte en la carta y
-       la conserve en el registro interno; queda pendiente de cumplimiento.
+     - **La edad aparece como primer motivo en el 2 % de las denegaciones.**
+     - **Decisión (2026-12-14): la carta no oculta motivos.** Los reason codes de la carta son
+       los mismos del registro interno, en el mismo orden (`reason_record` →
+       `letter_reasons`).
+       - Solo puede cambiar la redacción, a un texto neutro (`explain.reason_wording`; p. ej.
+         «Edad del solicitante»).
+       - No existe lista para ocultar motivos, y una redacción vacía lanza un error.
+       - Si un motivo no se puede mostrar, se escala a cumplimiento como cuestión sobre la
+         **variable** (¿debe estar en el modelo?), no se filtra en la carta.
+       - **Por qué:** filtrar daría al cliente una explicación distinta de la decisión real.
+         Además, ocultaría al validador justo los motivos problemáticos.
+       - **Test:** `test_letter_has_exactly_the_internal_reasons_including_age`.
   3. **Monotonía verificada sobre las predicciones, no sobre la config.**
      - **Verificación:** `check_monotone` recorre curvas ICE sobre 25 cuantiles de cada
-       variable restringida, en 2.000 casos del OOT. El notebook 05 falla si hay alguna
-       violación. Hay además un test con datos sintéticos.
-     - **Hallazgo:** con `monotone_constraints_method: advanced`, LightGBM 4.7 violaba 102 de
-       las 114 restricciones del champion, con hasta 0,04 de log-odds en un solo árbol.
-       `intermediate` aún violaba 6, con hasta 0,006.
-     - **Reproducción:** con 300.000 casos y 60 árboles, `advanced` viola 54 restricciones;
-       `intermediate` y `basic`, 0. Con datos sintéticos no se reproduce, así que lo vigila el
-       notebook y no un test.
+       variable restringida, en 2.000 casos del OOT. El grid excluye el NaN: la monotonía solo
+       se define entre valores numéricos.
+     - **Criterio:** un paso del margen (log-odds) en contra de la restricción mayor que la
+       tolerancia de 1e-9 cuenta como violación. El notebook 05 falla si hay alguna.
+     - **Magnitud en el champion de la semana 3** (`advanced`, 438 árboles):
+
+       | Método | Variables con violación | Peor paso (log-odds) |
+       |---|---|---|
+       | `advanced` | 102 de 114 | 0,042, con mediana de ~0,012 entre las variables afectadas |
+       | `intermediate` | 6 | 0,0016–0,0061 |
+       | `basic` | 0 | — |
+
+       Son siete órdenes de magnitud por encima de la tolerancia, así que no es ruido de coma
+       flotante. Un árbol solo (el primero) ya baja 0,042 al pasar
+       `maxdbddpdtollast12m_3658940P` de 5 a 9 con restricción +1.
+     - **Las violaciones se dan entre valores numéricos, no en la transición a NaN.** Lo que
+       las dispara son los NaN **del entrenamiento**, en cualquier variable:
+       - con el champion en 300.000 casos y 60 árboles, rellenar los NaN con −1e9 las elimina
+         todas (46 → 0 variables);
+       - quitar L1/L2, `min_split_gain`, `feature_fraction` o el bagging no las elimina, ni
+         cambiar `num_leaves` o `max_bin`.
+     - **Reproducción mínima sintética** (`scripts/repro_lgbm_monotone.py`): dos variables, +1
+       en `x0`, `x1` libre con un 30 % de NaN; 10 semillas, 20 árboles, 400 filas.
+
+       | Método | Filas con violación (x1 NaN) | Filas con violación (x1 numérico) | Peor paso |
+       |---|---|---|---|
+       | `advanced` | 115 / 1.202 | 1.785 / 2.798 | 0,25 |
+       | `intermediate` | 110 / 1.202 | 0 / 2.798 | 0,011 |
+       | `basic` | 0 | 0 | — |
+
+       Sin NaN, ningún método viola. `advanced` falla para cualquier fila e `intermediate`,
+       solo para las filas que siguen la rama del valor ausente.
+     - **Es un bug conocido de LightGBM, no nuevo:**
+       - issues abiertas lightgbm-org/LightGBM #5358 (2022) y #6155 (2023);
+       - PR #7565, abierta el 2026-12-03 y aún sin fusionar.
+
+       La causa, según la PR: las divisiones con valores ausentes mandan el NaN a su lado por
+       defecto, pero el código de `intermediate`/`advanced` usa el umbral para acotar los
+       hijos y decidir qué hojas son adyacentes. El test de monotonía de LightGBM no lo detecta
+       porque usa `use_missing: False`. Nuestra reproducción coincide con esa descripción.
      - **Decisión:** `MONOTONE_METHOD = "basic"` en `models/gbdt.py`, con un test que impide
        volver atrás. Coste: 0,0005 de estabilidad OOT (0,6665 → 0,6660) y 0 de AUC. Con
-       `basic`, 0 violaciones.
+       `basic`, 0 violaciones. Se revisará cuando la PR #7565 se publique en una versión.
+     - **Alternativa descartada:** imputar los NaN para poder usar `advanced`. Mezclaría
+       «sin historial» con un valor extremo, cambiaría el modelo y su estabilidad, y `basic` ya
+       resuelve el problema sin coste.
      - **El reentrenamiento afecta al champion, al bloque 4 y al modelo sin edad.** Las
        ablaciones y el challenger de la semana 3 siguen con `advanced`. Como todos sus bloques
        usan el mismo método, sus diferencias siguen siendo comparables.
@@ -657,10 +701,12 @@ demuestra criterio, no solo código.
      - **Sin la edad sube el AIR de los jóvenes, pero empeora su tarificación.** El O/E pasa
        de 1,47 a 1,89 y se aprueban más jóvenes que impagan. Otras variables (antigüedad
        laboral, historial de buró) actúan de proxy parcial.
-     - **Recomendación:** el champion mantiene la edad y el modelo sin edad queda como
-       challenger documentado. Es una decisión de política, no técnica: requiere validación de
-       cumplimiento normativo, que debe confirmar que el uso de la edad está justificado por el
-       riesgo y es proporcionado.
+     - **Decisión (2026-12-14):**
+       - El champion mantiene la edad.
+       - `lgbm_champion_no_age_strict` queda como challenger documentado, marcado **«pendiente
+         de cumplimiento normativo»**.
+       - Cumplimiento debe confirmar que el uso de la edad está justificado por el riesgo y es
+         proporcionado; si no, el challenger pasa a champion con el coste medido arriba.
   6. **Estrategia de decisión** (`evaluation/strategy.py`, `strategy` en `configs/base.yaml`):
      - **Cortes:** aprobar el 80 % de menor PD y revisar el 10 % siguiente. Se fijan en la
        ventana de calibración y se aplican al OOT sin reajustar, como en producción.
@@ -693,7 +739,6 @@ demuestra criterio, no solo código.
     - persistencia del bundle y de las predicciones.
   - `tests/test_binning.py`: binning único para WoE y PSI (ADR-007).
 - **Pendiente (semana 5):**
-  - monitorización del O/E por sexo y por tramo de edad;
+  - monitorización del O/E por sexo y por tramo de edad (ADR-010);
   - recalibración en ventana móvil;
-  - revisión de cumplimiento sobre la edad (punto 5) y la regla de presentación de los motivos
-    (punto 2).
+  - revisión de cumplimiento sobre la edad (punto 5).

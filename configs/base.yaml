@@ -237,3 +237,13 @@ strategy:
   base_score: 600
   base_odds: 50
   pdo: 20
+
+# Reason codes (ADR-009). La carta de denegación lleva los MISMOS motivos que el registro
+# interno, en el mismo orden; aquí solo se cambia la redacción a un texto neutro. No existe
+# lista para ocultar motivos: si uno no se puede mostrar, se escala a cumplimiento.
+explain:
+  reason_codes: 4
+  reason_wording:
+    person_1_birth_259D_days_max: Edad del solicitante
+    person_1_empl_employedfrom_271D_days_max: Antigüedad en el empleo actual
+    annuity_780A: Importe de la cuota mensual solicitada

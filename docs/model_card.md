@@ -20,6 +20,9 @@
 - **Challengers documentados:**
   - Scorecard WoE + logística (25 variables): referencia interpretable.
   - LightGBM con las 236 variables: riesgo de modelo material por las sospechosas (ADR-008).
+  - Champion sin edad (`lgbm_champion_no_age_strict`), **pendiente de cumplimiento
+    normativo** (ADR-009). Pasa a champion si cumplimiento no valida el uso de la edad.
+    Coste medido: −0,021 de estabilidad OOT.
 - **Fecha de entrenamiento:** 2026-12-13.
 - **Responsable:** Miguel Lidón (proyecto de portfolio, sin uso productivo).
 
@@ -34,6 +37,11 @@
 
   Los cortes se fijan en la ventana de calibración (69–76) y se aplican al OOT sin
   reajustar.
+
+  **El 80/10 es un supuesto de negocio documentado, no un óptimo.** Una política real lo
+  fijaría por rentabilidad (pérdida esperada frente a margen por crédito) y por la capacidad
+  del equipo de revisión. Los resultados de §6 y de la estrategia (notebook 07) dependen de
+  este corte.
 - **Usuarios:**
   - analistas de riesgos;
   - motor de decisión automática, con revisión humana en la banda intermedia;
@@ -112,8 +120,12 @@ Notebook 05 (`reports/notebooks/05_explainability.html`), ADR-009.
   - **Primer motivo más frecuente:** la cuota (26 %) y la mora media a 24 meses (25 %).
   - **Ejemplos:** el notebook 05 muestra 3 denegaciones: la más cercana al corte, la mediana
     y la de mayor PD.
-  - **La edad es el primer motivo en el 2 % de las denegaciones.** Se recomienda no
-    comunicarla en la carta al cliente (pendiente de cumplimiento).
+  - **La edad es el primer motivo en el 2 % de las denegaciones.**
+  - **Carta = registro interno:** la carta lleva los mismos motivos, en el mismo orden. Solo
+    cambia la redacción, a un texto neutro (`explain.reason_wording`: «Edad del solicitante»).
+    No hay mecanismo para ocultar motivos (test
+    `test_letter_has_exactly_the_internal_reasons_including_age`). Un motivo que no se pueda
+    mostrar se escala a cumplimiento como cuestión sobre la variable.
 - **Monotonía verificada sobre las predicciones:**
   - método: curvas ICE en 25 cuantiles × 2.000 casos para cada una de las 114 restricciones;
   - resultado: 0 violaciones con `monotone_constraints_method: basic`;
@@ -144,8 +156,12 @@ El sexo nunca es variable del modelo (regla R0 y test `test_sex_is_never_a_featu
   - **Ablación:** sin la edad, la estabilidad OOT cae 0,021 (cuatro veces el umbral de ADR-005)
     y el AIR de < 25 sube a 0,84. A cambio, su O/E empeora a 1,89 y el impago de sus
     aprobados pasa del 2,6 % al 3,0 %.
-  - **Recomendación:** mantener la edad; el modelo sin edad queda como challenger.
-    Pendiente de validación de cumplimiento normativo.
+  - **Efecto de quitar la edad sobre los menores de 25:**
+    - O/E de 1,47 a 1,89;
+    - impago de los aprobados del 2,6 % al 3,0 %;
+    - AIR de 0,73 a 0,84.
+  - **Decisión:** el champion mantiene la edad y el modelo sin edad queda como challenger
+    documentado, **pendiente de cumplimiento normativo**.
 - **Sexo:** la aprobación es igual (AIR 0,996), pero la calibración no: el modelo
   sobreestima el riesgo de las mujeres (O/E 0,72) y subestima el de los hombres (1,18). No se
   corrige usando el sexo (prohibido); se monitoriza el O/E por sexo (semana 5).
@@ -184,7 +200,15 @@ El sexo nunca es variable del modelo (regla R0 y test `test_sex_is_never_a_featu
   impago sigue bajando, así que la PD recalibrada aún sobreestima un 12 % (O/E 0,88). Hay que
   monitorizar el O/E y recalibrar periódicamente.
 - **Edad:** es la 4.ª variable del champion y está justificada por el riesgo (§6), pero su uso
-  y su comunicación como motivo de denegación están pendientes de cumplimiento normativo.
+  está pendiente de cumplimiento normativo. Si no se valida, la alternativa es el challenger
+  sin edad: −0,021 de estabilidad OOT y peor calibración en los menores de 25 (O/E 1,89).
+- **Calibración distinta por sexo:** el sexo no es variable, pero el O/E en el OOT es 0,72 en
+  mujeres y 1,18 en hombres, con la misma tasa de aprobación (AIR 0,996). Con el mismo score,
+  las mujeres impagan menos de lo previsto y los hombres, más.
+  - No se puede corregir usando el sexo (prohibido).
+  - Se vigila en la monitorización (§7) con alerta si la brecha crece.
+  - Cualquier mitigación (p. ej. variables proxy de la diferencia) requiere un análisis
+    aparte.
 - **Prueba de fuga por desfase de extracción sin poder concluyente:** las 21 sospechosas
   quedan fuera del champion por la ablación pre-registrada (ADR-008). El modelo con ellas es
   un challenger con 0,007 más de estabilidad OOT.

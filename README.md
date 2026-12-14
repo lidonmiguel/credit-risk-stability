@@ -210,7 +210,8 @@ Modo `strict`, protocolo de ADR-007:
 
 **Explicabilidad, equidad y estrategia (semana 4, ADR-009; notebooks 05–07):**
 - **Monotonía verificada sobre las predicciones:** 0 violaciones en las 114 restricciones con
-  el método `basic`. `advanced`, el de la semana 3, violaba 102.
+  el método `basic`. `advanced`, el de la semana 3, violaba 102 por un bug conocido de
+  LightGBM con NaN en el entrenamiento (PR #7565; `scripts/repro_lgbm_monotone.py`).
 - **Reason codes:** top 4 de contribuciones SHAP positivas, con las descripciones de
   `feature_definitions.csv`. El 100 % de las denegaciones tiene 4 motivos.
 - **Equidad al corte de negocio:**
@@ -219,7 +220,9 @@ Modo `strict`, protocolo de ADR-007:
     1,18 en hombres.
   - **Tipo de ingresos:** sin alertas.
 - **Quitar la edad** cuesta 0,021 de estabilidad OOT y empeora la calibración de los jóvenes.
-  Se mantiene, pendiente de cumplimiento normativo.
+  Se mantiene, y el modelo sin edad queda como challenger pendiente de cumplimiento normativo.
+- **Reason codes de la carta:** son los mismos que los del registro interno, con redacción
+  neutra; no se ocultan motivos.
 - **Política 80 % aprobar / 10 % revisar:**
   - champion: aprueba el 78,6 % del OOT con un impago del 0,73 %;
   - scorecard: aprueba el 76,9 % con un impago del 0,93 %.

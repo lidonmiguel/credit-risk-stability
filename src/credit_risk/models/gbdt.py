@@ -7,10 +7,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-# "basic": el único método que, en LightGBM 4.7 y con estos datos, deja las predicciones
-# monótonas. Con "advanced" las curvas ICE violaban 102 de las 114 restricciones del champion
-# y con "intermediate", 6 (ADR-009); "basic" cuesta 0 de AUC OOT. Lo vigila check_monotone en
-# el notebook 05.
+# "basic": con NaN en el entrenamiento, "intermediate" y "advanced" violan las restricciones
+# (bug conocido de LightGBM: issues #5358 y #6155, PR #7565 sin publicar; reproducción en
+# scripts/repro_lgbm_monotone.py). En el champion, "advanced" violaba 102 de 114 restricciones
+# e "intermediate", 6; "basic" cuesta 0 de AUC OOT (ADR-009). Lo vigila check_monotone en el
+# notebook 05. Revisar cuando LightGBM publique la corrección.
 MONOTONE_METHOD = "basic"
 
 
