@@ -151,6 +151,7 @@ Se reentrena el champion (mismos hiperparámetros y protocolo) sin las 5 primera
 | F-07 | Baja | Política 80/10 sin ratificar por Riesgos. | Ratificación (C4). |
 | F-08 | Baja | Monotonía: un bug de LightGBM obliga a usar `basic` (menos flexible). | Revisar al publicarse el fix (PR #7565 de LightGBM). Test que impide `advanced`. |
 | F-09 | Baja | La API puntúa una solicitud en 0,6–0,8 s (medido con casos reales del test); las variables se reconstruyen desde los registros crudos con el pipeline de entrenamiento. | Suficiente para admisión online. Para lotes, usar el pipeline batch (mismo código). |
+| F-10 | Baja | La reproducción desde cero coincide solo dentro de tolerancia: 1 variable en el umbral de R5 y Δ 0,0008 en la estabilidad OOT del champion. Causa: orden de filas no determinista (Polars en streaming y LightGBM). | Orden por `case_id` y LightGBM determinista (Trabajo futuro del README). Mientras tanto, `scripts/reproduce.py` compara con tolerancia. |
 
 ## 6. Plan de monitorización
 

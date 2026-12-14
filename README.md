@@ -178,7 +178,7 @@ pip install -e ".[dev,gbdt,serving,tracking,explain,viz]"
 credit-risk download
 
 # 3. Reproducción desde cero: datos crudos → todos los resultados, y comparación con git
-python scripts/reproduce.py            # --with-tune / --with-ablation para lo más caro
+python scripts/reproduce.py            # --with-tune / --with-ablation; ver Reproducción
 
 # 4. API con el champion del registro
 credit-risk export-serving --alias champion --out serving_model
@@ -190,6 +190,32 @@ Pasos sueltos (`Makefile`): `features`, `eda`, `stability`, `select`, `train MOD
 `ablate`, `evaluate RUN=…`, `drift`, `register`, `kaggle`, `export-serving`, `demo`, `serve`,
 `docker-build`, `docker-run`, `smoke`. Pruebas cuantitativas de validación:
 `python scripts/validation_tests.py`.
+
+### Reproducción
+
+`scripts/reproduce.py` regenera todo desde los datos crudos: variables, notebooks, selección,
+entrenamientos, monitorización, registro, validación y paquete de la API. Después compara el
+resultado con lo versionado en git. Se ejecutó en un clon limpio (116 min, con ablación).
+**Coincide dentro de una tolerancia, no bit a bit:**
+
+| Qué se compara | Tolerancia | Observado |
+|---|---|---|
+| Listas de variables | ≤ 1 variable por lista | 1: `credit_bureau_a_1_credlmt_935A_min`, en el umbral de R5 (\|ρ\| ≈ 0,90 con `residualamount_856A_min`) |
+| Estabilidad OOT de cada run | ± 0,001 | champion reentrenado con las listas versionadas: Δ 0,0008 |
+| Resto de métricas OOF/OOT | se muestran, no deciden | con la lista cambiada: máx \|Δ\| 0,005 en el champion, 0,014 en una ablación |
+
+Las tablas de estabilidad salen idénticas. La causa de la diferencia es el **orden de filas**,
+no los datos:
+
+- **Polars en modo streaming** no garantiza el orden. La submuestra posicional del filtro de
+  redundancia (`gather_every`) cambia entre ejecuciones, y una correlación en el umbral cambia
+  de lado.
+- **LightGBM**, con submuestreo de filas y columnas, depende del orden de filas del dataset
+  de entrenamiento.
+
+Ninguna diferencia cambia las conclusiones: son un orden de magnitud menores que la
+variabilidad entre folds (desviación del AUC 0,008). Hacerlo determinista está en
+[Trabajo futuro](#8-trabajo-futuro).
 
 ### API
 
@@ -396,6 +422,13 @@ Por prioridad (las condiciones de la validación, primero):
    - endpoint por lotes sobre el pipeline batch;
    - latencia: las variables se reconstruyen en ~0,5 s por solicitud; se podría
      precalcular la parte de buró.
+9. **Reproducción bit a bit:**
+   - orden determinista por `case_id` al escribir y cargar el dataset de variables, y
+     submuestra de R5 por `case_id`, no por posición;
+   - LightGBM determinista (`deterministic=True`, `force_row_wise`/`force_col_wise`; `n_jobs`
+     ya está fijo en 8);
+   - test que baraje las filas y exija el mismo resultado; después, regenerar la cadena y
+     bajar la tolerancia de `reproduce.py` a 1e-6.
 
 ## 9. Plan de trabajo (6 semanas)
 
