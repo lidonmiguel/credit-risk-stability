@@ -146,3 +146,50 @@ def test_known_group_level_is_not_an_alarm_but_a_change_is():
     assert f.loc[18:24, "oe"].mean() == pytest.approx(0.7, abs=0.05)  # el nivel se reporta
     assert (f.loc[18:24, "status"] == "OK").mean() >= 0.8  # pero no alarma
     assert (f.loc[25:, "status"] != "OK").all()  # el cambio sí
+
+
+def test_input_null_check_tolerates_normal_drift_and_fails_on_missing_column():
+    """Fail-loud (Kaggle/API): la deriva normal pasa; una columna que no llega, no."""
+    from credit_risk.monitoring.input_checks import (
+        InputDriftError,
+        NullCheckCfg,
+        assert_null_rates,
+        check_null_rates,
+        null_profile,
+    )
+
+    rng = np.random.default_rng(0)
+    n = 20_000
+    weeks = rng.integers(0, 40, n)
+    # 'stable' ~10 % nulos; 'trend' pasa de 10 % a 60 % con las semanas (como posfstqpd30…)
+    stable = np.where(rng.random(n) < 0.10, np.nan, 1.0)
+    trend = np.where(rng.random(n) < 0.10 + 0.5 * weeks / 39, np.nan, 1.0)
+    df = pd.DataFrame({"stable": stable, "trend": trend})
+    cfg = NullCheckCfg()
+    prof = null_profile(df, ["stable", "trend"], weeks, (30, 39), (8, 39), cfg)
+    assert prof["stable"]["tol"] == cfg.tol_min  # estable → holgura mínima
+    assert prof["trend"]["tol"] > cfg.tol_min  # ya oscila en desarrollo → más holgura
+
+    new = pd.DataFrame({"stable": np.where(rng.random(2000) < 0.15, np.nan, 1.0),
+                        "trend": np.where(rng.random(2000) < 0.70, np.nan, 1.0)})  # fmt: skip
+    assert check_null_rates(new, prof, cfg).empty  # deriva dentro de lo visto
+    broken = new.assign(stable=np.nan)
+    bad = check_null_rates(broken, prof, cfg)
+    assert list(bad["feature"]) == ["stable"] and bad["rule"].iloc[0] == "100% nula"
+    with pytest.raises(InputDriftError, match="stable"):
+        assert_null_rates(broken, prof, cfg)
+    with pytest.raises(InputDriftError):  # columna ausente del todo = 100 % nula
+        assert_null_rates(new.drop(columns="stable"), prof, cfg)
+    # diagnóstico por regla: un cambio de proporción no salta si solo se vigila el 100 %
+    shifted = new.assign(stable=np.where(rng.random(2000) < 0.6, np.nan, 1.0))
+    assert check_null_rates(shifted, prof, cfg)["rule"].tolist() == ["proporción"]
+    assert_null_rates(shifted, prof, cfg, rules=("100% nula",))
+    with pytest.raises(InputDriftError):
+        assert_null_rates(shifted, prof, cfg, rules=("proporción",))
+    # pocas filas: la proporción es ruido, pero el 100 % nulo se sigue detectando
+    few = new.head(50).assign(stable=np.where(np.arange(50) < 40, np.nan, 1.0))
+    assert check_null_rates(few, prof, cfg).empty
+    with pytest.raises(InputDriftError):  # 0,1^50: imposible por azar
+        assert_null_rates(few.assign(stable=np.nan), prof, cfg)
+    # 3 casos todos nulos en 'trend' (ref ~0,5): 0,5^3 = 12 % → azar, no rotura
+    assert check_null_rates(few.head(3).assign(trend=np.nan), prof, cfg).empty

@@ -244,19 +244,53 @@ Modo `strict`, protocolo de ADR-007:
   `challenger_no_age` y `challenger_scorecard`.
   - La regla de promoción aplica el gobierno antes que la métrica. El challenger con las
     sospechosas de desfase gana +0,007, pero está bloqueado.
-- **Kaggle** (envío tardío; la competición lo acepta):
-  - `make kaggle` prepara un dataset privado (paquete, polars y modelo portable) y el
-    notebook `kaggle/submission.ipynb`;
-  - no sube nada.
+- **Kaggle:** `make kaggle` prepara un dataset privado (paquete, polars y modelo portable) y
+  el notebook `kaggle/submission.ipynb`; no sube nada. Resultados en la sección siguiente.
 
 Detalle por fold, Gini semanal del OOT, coeficientes y traza de la selección:
 `reports/metrics/<modelo>_strict.json` y MLflow
 (`mlflow ui --backend-store-uri sqlite:///mlflow.db`).
 
-> Rellena esta tabla a medida que avances. Incluye siempre la **puntuación en el leaderboard privado**
-> (envío tardío) para dar una referencia objetiva.
+### Resultados en Kaggle
 
-## 8. Plan de trabajo (6 semanas)
+Envíos tardíos del 2026-12-14 (dataset y notebook privados, sin internet; ADR-011):
+
+| Envío | Público | Privado | OOT interno |
+|---|---|---|---|
+| Champion `lgbm_champion_strict` | 0,48007 | **0,40303** | 0,6660 |
+| Challenger `lgbm_tuned_strict` | 0,48256 | 0,40806 | 0,6734 |
+| Referencia `lgbm_champion_competition` (mismos hiperparámetros, política de fechas `competition`) | 0,50128 | 0,42314 | 0,6690 |
+
+- **Tiempo:** unos 6 minutos del envío a la puntuación, cola incluida. El test se procesa en
+  8 lotes de `case_id`. Cota medida en local: 1,5 M casos en 88 s y 9,8 GB de RAM.
+- **Techo honesto: ≈ 0,53 en privado.** Según el writeup del 1.er puesto, es el techo sin
+  *metric hacking*; las medallas de oro (0,57–0,59) lo incluyen. **Este proyecto no usa
+  *metric hacking*, a propósito:** manipular el score por semana para bajar la penalización
+  de la métrica no sirve para decidir créditos.
+- **Hueco a explicar: 0,13 (strict) y 0,11 (competition), no 0,26.** El OOT interno no
+  ejercita la penalización por pendiente de la misma forma que un test más largo y posterior.
+- **Lo que está medido:**
+  - **Política de fechas: +0,020 en privado.** En el OOT valía +0,003, así que en el test
+    oculto pesa unas 7 veces más. Sigue sin ser champion: usa información que puede no
+    existir en la fecha de decisión (ADR-005).
+  - **El test oculto se sale del perfil de entrada.** Con el control fail-loud de nulos
+    (`monitoring.input_checks`), el notebook falla en el test oculto con el modelo `strict` y
+    también con el `competition`. Al menos una variable llega con una proporción de nulos
+    fuera de lo visto en las semanas 10–91, y no la provoca la política de fechas. El mismo
+    control no salta en ningún bloque de semanas 10–91 y sí en 0–9, el régimen de cobertura
+    que ya se excluye del entrenamiento.
+- **Lo que no está explicado** (≈ 0,09–0,11): pasa a [Trabajo futuro](#8-trabajo-futuro) como
+  issue abierta.
+
+## 8. Trabajo futuro
+
+- **Issue abierta: hueco con el leaderboard.** Candidatos, sin medir:
+  - el modelo final solo ve las semanas 10–66; no se ha reentrenado con 10–91 para el envío;
+  - qué variables salen del perfil de nulos en el test oculto. Kaggle no muestra el log del
+    reentreno; localizarlas exige más envíos de sondeo (búsqueda binaria por grupos);
+  - la penalización por pendiente en un test más largo.
+
+## 9. Plan de trabajo (6 semanas)
 
 | Semana | Entregable |
 |---|---|
@@ -267,13 +301,13 @@ Detalle por fold, Gini semanal del OOT, coeficientes y traza de la selección:
 | 5 | Monitorización PSI/CSI, simulación champion/challenger, envío tardío a Kaggle. **Challenger de recalibración en ventana móvil:** recalibrar con las últimas semanas frente al calibrador fijo de 69–76, cuyo O/E en el OOT es 0,88 |
 | 6 | API + Docker, model card, informe de validación, pulido del README |
 
-## 9. Documentación
+## 10. Documentación
 
 - [Model card](docs/model_card.md)
 - [Informe de validación](docs/validation_report.md)
 - [Registro de decisiones](docs/decisions.md)
 
-## 10. Licencia y datos
+## 11. Licencia y datos
 
 Código bajo licencia MIT. Los datos pertenecen a Home Credit y se rigen por las
 [reglas de la competición](https://www.kaggle.com/competitions/home-credit-credit-risk-model-stability/rules);

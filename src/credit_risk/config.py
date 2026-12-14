@@ -207,6 +207,13 @@ class MonitoringCfg(BaseModel):
     recalibration_window: int = 8  # challenger: Platt con las últimas N semanas etiquetadas
     label_lag_weeks: list[int] = Field(default_factory=lambda: [0, 4])  # 0 = ideal; 4 = realista
     out_dir: Path = Path("reports/monitoring")
+    # Control de entrada fail-loud (monitoring.input_checks): nulos por variable vs el OOT
+    input_null_tol_min: float = 0.20
+    input_null_tol_mult: float = 1.5  # × máx. desviación semanal en las últimas N semanas
+    input_null_var_weeks: int = 32
+    input_full_null_ref: float = 0.90
+    input_full_null_p: float = 1e-6
+    input_min_rows: int = 500
 
 
 class TrackingCfg(BaseModel):

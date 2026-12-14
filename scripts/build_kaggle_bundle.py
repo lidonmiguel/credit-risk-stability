@@ -52,7 +52,9 @@ def pip(*args: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/base.yaml")
-    ap.add_argument("--runs", nargs="+", default=["lgbm_champion_strict", "lgbm_tuned_strict"])
+    # competition: solo referencia en el leaderboard (ADR-005), nunca champion
+    runs = ["lgbm_champion_strict", "lgbm_tuned_strict", "lgbm_champion_competition"]
+    ap.add_argument("--runs", nargs="+", default=runs)
     ap.add_argument("--out", default="kaggle/build")
     ap.add_argument("--polars", default="2.2.0")
     args = ap.parse_args()

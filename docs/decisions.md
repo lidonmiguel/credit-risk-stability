@@ -921,3 +921,80 @@ demuestra criterio, no solo código.
     - el `pyfunc` reproduce la PD del bundle;
     - la regla de promoción aplica el gobierno antes que la métrica;
     - el modelo portable para Kaggle reproduce la PD.
+
+## ADR-011 · Envío a Kaggle, control de entrada fail-loud y sondeo del test oculto
+
+- **Estado:** aceptada (2026-12-14).
+- **Contexto:**
+  - Primeros envíos: champion 0,48007 / 0,40303 (público / privado); challenger
+    `lgbm_tuned_strict` 0,48256 / 0,40806.
+  - Están muy por debajo del OOT interno (0,666). El techo sin *metric hacking* ronda
+    0,53 en privado (writeup del 1.er puesto), así que el hueco real que hay que explicar es
+    ≈ 0,13, no 0,26.
+  - Hipótesis principal: el test oculto trae algo que el test público, de 10 casos, no
+    muestra, y el pipeline lo absorbe en silencio.
+- **Comprobaciones sin envíos:**
+  - **La submission se une por `case_id`:** id y score salen de la misma fila del mismo
+    frame. Se verifica que coincide el conjunto de ids con `test_base` y que no hay
+    duplicados.
+  - **El cast al contrato no anula valores.** En todo train: 116 casts no triviales
+    (String→Date), 0 valores no nulos convertidos en nulo y 0 decimales truncados; en test
+    igual (130). El cast es estricto (`cast` sin `strict=False`, `to_date` con formato), así
+    que un valor no representable hace fallar el notebook en lugar de anularse.
+  - **Queda un camino silencioso:** una columna que no llega se rellena con nulos.
+- **Decisión: control de entrada fail-loud** (`credit_risk.monitoring.input_checks`), que
+  viaja con el modelo en `model.json`:
+  - **Perfil por variable:** proporción de nulos en el OOT (77–91) y tolerancia
+    `max(0,20; 1,5 × máx. desviación semanal en 60–91)`.
+    - Calibrado en train: la mediana de esa desviación es 0,04 y el p99, 0,17.
+    - Una variable con tendencia (`posfstqpd30lastmonth_3976962P`, 0,67) recibe más holgura.
+  - **Reglas:**
+    - proporción fuera de tolerancia, con ≥ 500 casos;
+    - variable 100 % nula cuando en referencia era < 90 %, si es improbable por azar
+      (`ref^n < 1e-6`). Con los 10 casos públicos, un 85 % de nulos daría 100 % un 20 % de las
+      veces.
+  - **Validación con datos reales:** no salta en ningún bloque de semanas 10–91, incluidas
+    60–76, que el perfil no usa como referencia. Sí salta en 0–9 (8 y 16 variables), el
+    régimen de cobertura que ya se excluye del entrenamiento.
+  - **También pasa a la API** (semana 6): por petición solo aplica la regla del 100 %; la de
+    proporción se aplica a los lotes.
+  - El notebook lo activa por defecto (`CHECK = "raise"`). `"off"` existe solo para obtener
+    una puntuación de diagnóstico.
+- **Sondeo** (presupuesto: 3 envíos):
+
+  | Envío | Modelo | Control | Resultado |
+  |---|---|---|---|
+  | 1 | champion `strict` | `raise` | **falla** en el test oculto |
+  | 2 | `lgbm_champion_competition` | `off` | 0,50128 / 0,42314 |
+  | 3 | `lgbm_champion_competition` | `raise` | **falla** en el test oculto |
+
+  - **Envío 1:** la única diferencia con el envío que puntuó es el control, así que el test
+    oculto tiene al menos una variable del modelo con nulos fuera del perfil.
+  - **Envío 2:** la política de fechas vale +0,020 en privado y +0,021 en público, frente a
+    +0,003 en el OOT.
+  - **Envío 3:** el desajuste existe también sin la política `strict`, así que está en los
+    datos crudos del test oculto y no lo crea nuestra anulación de fechas posteriores.
+  - Por qué este diseño: cada fallo es un bit, porque Kaggle no muestra el log del
+    reentreno. Se eligieron los bits que separan «error nuestro» de «datos distintos».
+- **Consecuencias:**
+  - El champion sigue siendo `strict`: +0,020 no compensa usar información que puede no
+    existir en la fecha de decisión (ADR-005).
+  - Las puntuaciones del leaderboard se obtienen con el control desactivado, **sabiendo** que
+    la entrada está fuera de perfil. En producción, ese lote no se puntuaría: se escalaría.
+  - **Issue abierta (README, Trabajo futuro), ≈ 0,09–0,11 sin explicar.** Candidatos:
+    - el modelo final ve 10–66 y no se ha reentrenado con 10–91 para el envío;
+    - qué variables salen del perfil (requiere más envíos de sondeo);
+    - la penalización por pendiente en un test más largo.
+  - **Operativa:**
+    - la versión del notebook que se envía es la que se ha ejecutado con el test público;
+    - tras publicar una versión del dataset, una ejecución tomó la versión anterior (falló
+      en el test público y no consumió envío): el log imprime el modo y el control para
+      verificarlo.
+- **Tests:** `tests/test_monitoring.py`:
+  - la deriva normal pasa;
+  - una columna ausente o vacía falla;
+  - con pocos casos no hay falso positivo;
+  - el filtro por regla funciona.
+
+  En `tests/test_train.py`, el perfil y el modo viajan con el modelo portable y una columna
+  perdida falla.

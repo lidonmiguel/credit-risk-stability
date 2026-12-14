@@ -440,3 +440,11 @@ def test_portable_model_reproduces_bundle_pd(gbdt_project, tmp_path):
     x = load_training_frame(cfg, bundle["features"]).set_index("case_id").loc[oot["case_id"]]
     np.testing.assert_allclose(model.predict_raw(x), oot["score"], rtol=1e-6)
     assert model.meta["features"] == bundle["features"]
+    # control fail-loud: el perfil viaja con el modelo; el OOT pasa, una columna perdida no
+    from credit_risk.monitoring.input_checks import InputDriftError
+
+    assert model.meta["leakage_mode"] == "strict"
+    assert set(model.meta["input_check"]["null_profile"]) == set(bundle["features"])
+    model.check_inputs(raw)
+    with pytest.raises(InputDriftError, match="x1"):
+        model.check_inputs(raw.assign(x1=np.nan))
