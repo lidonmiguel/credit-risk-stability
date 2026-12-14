@@ -71,7 +71,12 @@ def _mlflow_run(cfg: Config, run_name: str):
 
 def load_training_frame(cfg: Config, features: list[str]) -> pd.DataFrame:
     """Claves, target y ``features`` del dataset de train: solo esas columnas (tiene ~1.200)."""
-    path = features_path(cfg, "train")
+    return load_feature_frame(cfg, features, "train")
+
+
+def load_feature_frame(cfg: Config, features: list[str], split: str) -> pd.DataFrame:
+    """Claves, target (si existe) y ``features`` del dataset de features de ``split``."""
+    path = features_path(cfg, split)
     if not path.is_dir():
         raise FileNotFoundError(f"Falta {path}: genera las features con `credit-risk features`")
     d = cfg.data

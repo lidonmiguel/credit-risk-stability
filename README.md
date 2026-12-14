@@ -127,8 +127,10 @@ make select                   # artifacts/features_strict_{scorecard,gbdt}.json 
 make train MODEL=scorecard    # o MODEL=lgbm_champion / lgbm_tuned; métricas en MLflow (sqlite:///mlflow.db) y reports/metrics/
 make tune                     # Optuna ≤ 50 trials en los folds temporales → configs/model_lgbm_tuned.yaml
 make ablate                   # ablación pre-registrada (ADR-005) → reports/metrics/ablation_*.json
-make evaluate
-make drift
+make evaluate                 # informe semanal del champion → reports/monitoring/ (RUN=<run>)
+make drift                    # solo drift (PSI del score, CSI top-20), sin etiqueta
+make register                 # MLflow: champion y challengers con alias (configs/registry.yaml)
+make kaggle                   # dataset privado + notebook de envío en kaggle/build/ (no sube)
 
 # 4. Servir el modelo champion
 make serve                    # http://localhost:8000/docs
@@ -228,6 +230,24 @@ Modo `strict`, protocolo de ADR-007:
   - scorecard: aprueba el 76,9 % con un impago del 0,93 %.
 - **Swap-set a igual aprobación:** las solicitudes que entran impagan un 1,5 % y las que
   salen, un 5,1 %.
+
+**Monitorización y registro (semana 5, ADR-010):**
+- **Informe semanal del champion** (`make evaluate`; `reports/monitoring/summary_lgbm_champion_strict.md`):
+  - sin drift de población (PSI del score ≤ 0,02) y Gini estable;
+  - la calibración global se degrada: O/E en WARNING o ALERT en 7 de 15 semanas, porque el
+    impago sigue cayendo.
+- **Recalibración en ventana móvil (8 semanas):**
+  - con la etiqueta inmediata, el O/E agregado pasa de 0,88 a 0,96;
+  - con 4 semanas de retraso solo mejora 5 de 15 semanas: se queda el calibrador fijo, con
+    recalibración por evento.
+- **MLflow:** `credit-risk-pd` con los alias `champion`, `challenger_lag_suspects`,
+  `challenger_no_age` y `challenger_scorecard`.
+  - La regla de promoción aplica el gobierno antes que la métrica. El challenger con las
+    sospechosas de desfase gana +0,007, pero está bloqueado.
+- **Kaggle** (envío tardío; la competición lo acepta):
+  - `make kaggle` prepara un dataset privado (paquete, polars y modelo portable) y el
+    notebook `kaggle/submission.ipynb`;
+  - no sube nada.
 
 Detalle por fold, Gini semanal del OOT, coeficientes y traza de la selección:
 `reports/metrics/<modelo>_strict.json` y MLflow

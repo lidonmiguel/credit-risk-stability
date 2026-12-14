@@ -174,9 +174,41 @@ El sexo nunca es variable del modelo (regla R0 y test `test_sex_is_never_a_featu
     datos de la competición.
 
 ## 7. Estabilidad y monitorización
-- PSI del score: umbrales 0.10 (warning) y 0.25 (alert).
-- CSI de las 20 variables principales.
-- Política de reentrenamiento propuesta: …
+Plan de ADR-010. Informe semanal en `reports/monitoring/` (`make drift`, `make evaluate`)
+frente a la ventana de calibración (69–76). Cada señal se clasifica en OK, WARNING o ALERT.
+
+| Señal | Latencia | WARNING / ALERT |
+|---|---|---|
+| PSI del score | inmediata | 0,10 / 0,25 |
+| CSI de las 20 variables con más \|SHAP\| | inmediata | 0,10 / 0,25 |
+| Gini semanal | impago observado | caída de 0,05 / 0,10 |
+| O/E global | impago observado | \|O/E − 1\| ≥ 0,10 y \|z\| ≥ 2 / ≥ 0,20 y \|z\| ≥ 3 |
+| O/E por sexo y por tramo de edad | impago observado | mismo criterio, sobre el **cambio** frente al nivel de referencia del grupo |
+| Brecha O/E hombres / mujeres | impago observado | aumento frente a 1,6× con z ≥ 2 / ≥ 3 |
+
+- **Niveles por grupo conocidos y documentados** (no alarman cada semana; se revisan
+  trimestralmente):
+  - mujeres O/E 0,72 y hombres 1,18;
+  - menores de 25 O/E 1,47.
+- **Resultado en el OOT** (77–91): 2 semanas OK, 11 WARNING y 2 ALERT.
+  - Sin drift de población: PSI del score ≤ 0,02; CSI máximo de 0,11 en `days30_165L`.
+  - El Gini es estable.
+  - Lo que se degrada es la **calibración global**: el impago sigue cayendo y el O/E llega a
+    0,74.
+- **Recalibración:** calibrador fijo y **recalibración por evento**: con 4 semanas seguidas de
+  O/E global no OK, Platt con las 8 últimas semanas maduras, previa validación.
+  - La recalibración semanal en ventana móvil solo mejora con la etiqueta inmediata (O/E
+    agregado 0,96). Con un retraso de 4 semanas mejora el O/E en 5 de 15 semanas, así que
+    queda en sombra.
+- **Reentrenamiento:** si hay ALERT de Gini 2 semanas seguidas o un CSI en ALERT en alguna de
+  las 20 variables principales, o en la revisión anual.
+- **Sustitución del champion:** solo con la regla de promoción de ADR-010:
+  1. gobierno;
+  2. evidencia (+0,005 de estabilidad);
+  3. 4 semanas en sombra;
+  4. firma de validación.
+
+  El alias `previous_champion` permite revertir.
 
 ## 8. Limitaciones y riesgos
 - Variables anonimizadas: interpretación de negocio limitada.
@@ -206,7 +238,8 @@ El sexo nunca es variable del modelo (regla R0 y test `test_sex_is_never_a_featu
   mujeres y 1,18 en hombres, con la misma tasa de aprobación (AIR 0,996). Con el mismo score,
   las mujeres impagan menos de lo previsto y los hombres, más.
   - No se puede corregir usando el sexo (prohibido).
-  - Se vigila en la monitorización (§7) con alerta si la brecha crece.
+  - Se vigila en la monitorización (§7): alerta si la brecha crece respecto a 1,6×; en el OOT
+    no crece ninguna semana.
   - Cualquier mitigación (p. ej. variables proxy de la diferencia) requiere un análisis
     aparte.
 - **Prueba de fuga por desfase de extracción sin poder concluyente:** las 21 sospechosas

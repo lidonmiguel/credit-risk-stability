@@ -742,3 +742,160 @@ demuestra criterio, no solo código.
   - monitorización del O/E por sexo y por tramo de edad (ADR-010);
   - recalibración en ventana móvil;
   - revisión de cumplimiento sobre la edad (punto 5).
+
+## ADR-010 · Monitorización semanal, recalibración y registro con regla de promoción
+- **Fecha:** 2026-12-14 · **Estado:** aceptada.
+- **Contexto:** semana 5. El champion (`lgbm_champion_strict`) está validado en el OOT 77–91.
+  Faltaba cómo vigilarlo semana a semana, si conviene recalibrar en ventana móvil y cómo se
+  decide sustituirlo.
+- **Decisiones:**
+  1. **Informe semanal en dos comandos, según la latencia de la señal:**
+     - **`credit-risk drift`** usa solo variables y score, así que está disponible al día
+       siguiente. Calcula:
+       - el PSI del score;
+       - el CSI de las 20 variables con más |SHAP| medio, con el binning único de ADR-007.
+     - **`credit-risk evaluate`** necesita el impago observado, que en producción llega con
+       meses de retraso. Añade al drift:
+       - Gini semanal;
+       - O/E global, por sexo y por tramo de edad;
+       - ECE;
+       - el challenger de recalibración.
+     - **Salida:** `reports/monitoring/{drift,csi,weekly,groups,recalibration}_<run>.csv` y
+       `summary_<run>.md`. Solo agregados, nunca filas por solicitud.
+     - **Referencia:** la ventana de calibración (69–76), la primera puntuación del modelo final
+       fuera de muestra. Las semanas de entrenamiento no sirven porque sus scores son
+       *in-sample*.
+  2. **Umbrales OK / WARNING / ALERT** (`monitoring` en `configs/base.yaml`). El estado de la
+     semana es el peor de sus señales.
+
+     | Señal | WARNING | ALERT |
+     |---|---|---|
+     | PSI del score y CSI por variable | ≥ 0,10 | ≥ 0,25 |
+     | Gini semanal (caída frente a la referencia) | ≥ 0,05 | ≥ 0,10 |
+     | O/E global | \|O/E − 1\| ≥ 0,10 y \|z\| ≥ 2 | ≥ 0,20 y \|z\| ≥ 3 |
+     | O/E por grupo (sexo, edad) | ídem, sobre el **cambio** del grupo | ídem |
+     | Brecha O/E hombres / mujeres | aumento con z ≥ 2 | z ≥ 3 |
+
+     - **El O/E exige efecto y significación.** Con ~200 impagos por semana (~25 en los
+       menores de 25), una desviación del 10 % puede ser ruido. z = (O − E) / √Σp(1 − p).
+     - **Por grupo se vigila el cambio, no el nivel.**
+       - *Problema:* la primera versión evaluaba el O/E de cada grupo frente a 1. Los niveles
+         ya conocidos (mujeres 0,72, menores de 25 1,47) daban ALERT en 13 de 15 semanas, y una
+         alarma permanente deja de leerse.
+       - *Ahora:* los esperados del grupo se ajustan por su O/E de referencia y por el O/E
+         global de la semana. Se alarma si el grupo se descalibra **más que la cartera**
+         respecto a su nivel.
+       - *El nivel no se pierde:* se reporta (`oe`, `oe_ref`), está en la model card y se
+         revisa en el comité trimestral.
+     - **La brecha por sexo se vigila como aumento** frente a la de referencia (1,6×). No se
+       puede corregir con el sexo (ADR-009).
+  3. **Resultado del champion en el OOT** (15 semanas): 2 OK, 11 WARNING, 2 ALERT.
+     - **Drift:**
+       - PSI del score ≤ 0,02 todas las semanas.
+       - CSI máximo de 0,05–0,11. Lo marcan `person_1_empl_employedfrom_271D_days_max` hasta
+         la semana 86 y, después, `days30_165L` (consultas al buró en 30 días, WARNING en
+         89–91).
+       - No hay drift de población relevante.
+     - **Gini:** dentro de lo normal (una semana en WARNING: 0,61 en la 82).
+     - **Calibración global:** es lo que falla. O/E en WARNING o ALERT en 7 semanas y ALERT en
+       la 86 y la 88 (0,74 y 0,75): el impago sigue cayendo después de 69–76.
+     - **Grupos:**
+       - edad: WARNING en 8 semanas, sobre todo en 55+, que se acercan a la calibración de la
+         cartera (O/E relativo 1,2–1,6);
+       - sexo: WARNING en 2 semanas;
+       - la brecha por sexo no crece en ninguna semana.
+  4. **Challenger de recalibración en ventana móvil** (Platt con las últimas 8 semanas
+     etiquetadas; `rolling_recalibration`, sin usar nunca la etiqueta de la semana
+     evaluada). Mismo modelo y mismo orden de scores; solo cambia el mapeo score → PD.
+
+     | OOT 77–91 | Fijo (69–76) | Móvil, retraso 0 | Móvil, retraso 4 semanas |
+     |---|---|---|---|
+     | O/E agregado | 0,881 | 0,957 | 0,901 |
+     | ECE agregado | 0,0029 | 0,0015 | 0,0023 |
+     | Media semanal de \|O/E − 1\| | 0,133 | 0,113 | 0,138 |
+     | Semanas en que mejora el O/E del fijo | — | 10/15 | 5/15 |
+     | Semanas con O/E no OK | 7 | 6 | 6 |
+
+     - **Con la etiqueta inmediata, la ventana móvil sigue la caída del prior.** El O/E
+       agregado pasa de 0,88 a 0,96.
+     - **Con un retraso realista no aporta semana a semana.** Con 4 semanas mejora el O/E en
+       5 de 15 semanas, y en producción el impago tarda meses en madurar. El O/E semanal oscila
+       entre 0,74 y 1,13, con impagos del 1,8 % al 2,8 % según la semana. Esa variación es en
+       gran parte ruido y choques de una semana, que ninguna ventana de 8 semanas con retraso
+       puede seguir.
+     - **Decisión:**
+       - Se mantiene el calibrador fijo.
+       - **La recalibración pasa a ser por evento:** si el O/E global está en WARNING o ALERT
+         4 semanas seguidas, se recalibra con las 8 últimas semanas maduras, previa
+         validación.
+       - En este OOT se habría disparado en la semana 88 (85–88).
+       - El móvil queda como challenger en sombra.
+     - **Promoción del móvil:** pasaría a política por defecto si, con el retraso real de la
+       etiqueta, mejora \|O/E − 1\| en al menos el 60 % de las semanas durante 8 o más semanas
+       y no empeora el ECE agregado.
+  5. **Registro MLflow** (`credit-risk register`, declarativo en `configs/registry.yaml`,
+     idempotente):
+     - **Estructura:** un modelo registrado (`credit-risk-pd`) con una versión por run.
+     - **Contenido de cada versión:** el bundle completo (modelo, calibrador, lista de
+       variables y su SHA-256) como `pyfunc` que devuelve la PD calibrada. Un test comprueba
+       que `models:/credit-risk-pd@champion` reproduce la PD del bundle.
+     - **Los alias dicen el papel; los tags, el estado de cumplimiento:**
+
+       | Alias | Run | Estabilidad OOT | Estado |
+       |---|---|---|---|
+       | `champion` | `lgbm_champion_strict` | 0,666 | edad pendiente de cumplimiento |
+       | `challenger_lag_suspects` | `lgbm_tuned_strict` (236 variables) | 0,673 | bloqueado: riesgo de fuga |
+       | `challenger_no_age` | `lgbm_champion_no_age_strict` | 0,645 | pendiente de cumplimiento |
+       | `challenger_scorecard` | `scorecard_strict` | 0,564 | referencia interpretable |
+
+       `challenger_lag_suspects` se reentrenó con `basic` para registrarlo (ADR-009): 0,6734,
+       +0,0074 sobre el champion (+0,0078 con `advanced`).
+     - **No se registran:**
+       - el modelo `competition` (bloque 4), que usa información no disponible en la fecha de
+         decisión;
+       - el calibrador móvil, que es una política y no un modelo.
+  6. **Regla de promoción** (`registry.promotion_check`, con test). Se evalúa en este orden y
+     cualquier bloqueo detiene la promoción:
+     1. **Puertas de gobierno, no negociables:**
+        - sin atributos protegidos como variable (R0);
+        - sin variables sospechosas de fuga (ADR-008);
+        - 0 violaciones de monotonía en las predicciones (ADR-009);
+        - cumplimiento `approved`;
+        - AIR mínimo no inferior a min(0,80, el del champion).
+     2. **Evidencia:**
+        - estabilidad OOT ≥ la del champion + 0,005 (el mismo umbral de la ablación, del orden
+          de la sd entre folds);
+        - estabilidad en los folds no peor en más de 0,005;
+        - ECE OOT no peor en más de 0,001.
+     3. **Operativa:**
+        - al menos 4 informes semanales en sombra;
+        - ninguna semana en ALERT atribuible al challenger.
+     4. **Aprobación y trazabilidad:**
+        - firma de validación de modelos;
+        - el alias `champion` se mueve a la nueva versión y la anterior pasa a
+          `previous_champion`, para revertir sin reentrenar.
+
+     Aplicada a los challengers actuales, **ninguno se promueve**:
+     - `challenger_lag_suspects` gana en métrica (+0,0074), pero lo bloquean las 21
+       sospechosas de fuga. Es exactamente el caso para el que existe la puerta de gobierno.
+       En sombra, además, su O/E global da ALERT en 3 semanas, frente a 2 del champion.
+     - `challenger_no_age` y `challenger_scorecard` no superan la puerta de evidencia (−0,021
+       y −0,102), y el primero tiene además cumplimiento pendiente.
+- **Limitaciones:**
+  - **El OOT es retrospectivo:** el impago de todas las semanas se conoce a la vez. El
+    retraso de 4 semanas del challenger es una aproximación; el real depende de la definición
+    de impago, que la competición no publica.
+  - **Grupos pequeños:** los umbrales por grupo pierden potencia; por debajo de 10 impagos
+    esperados el estado es `n/a`.
+- **Tests:**
+  - `tests/test_monitoring.py`:
+    - el O/E exige efecto y significación;
+    - la brecha por sexo es direccional;
+    - un nivel de grupo conocido no alarma y un cambio sí;
+    - el informe semanal detecta drift, descalibración y brecha;
+    - la recalibración móvil no usa etiquetas futuras.
+  - `tests/test_train.py`:
+    - registro con alias e idempotencia;
+    - el `pyfunc` reproduce la PD del bundle;
+    - la regla de promoción aplica el gobierno antes que la métrica;
+    - el modelo portable para Kaggle reproduce la PD.

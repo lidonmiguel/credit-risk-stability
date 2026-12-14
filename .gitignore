@@ -39,3 +39,8 @@ htmlcov/
 .DS_Store
 .idea/
 .vscode/
+
+# Envío a Kaggle: dataset y kernel generados (scripts/build_kaggle_bundle.py)
+kaggle/build/
+build/
+dist/

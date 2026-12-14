@@ -218,10 +218,23 @@ features:
     # justificación de riesgo y se mide con una ablación (ADR-009).
     protected_attributes: [sex_738L, gender_992L]
 
+# Informe semanal (ADR-010): `credit-risk drift` (sin etiqueta) y `credit-risk evaluate`
+# (con impago observado). Referencia: ventana de calibración (69–76).
 monitoring:
   psi_bins: 10
   psi_warning: 0.10
   psi_alert: 0.25
+  top_features: 20
+  gini_drop_warning: 0.05
+  gini_drop_alert: 0.10
+  oe_warning: 0.10
+  oe_alert: 0.20
+  z_warning: 2.0
+  z_alert: 3.0
+  min_expected: 10
+  recalibration_window: 8     # challenger de recalibración: Platt con las últimas 8 semanas
+  label_lag_weeks: [0, 4]     # 0 = etiqueta inmediata (cota optimista); 4 = con retraso
+  out_dir: reports/monitoring
 
 tracking:
   mlflow_uri: sqlite:///mlflow.db   # MLflow 3: el backend de ficheros ./mlruns está retirado

@@ -374,3 +374,69 @@ def test_monotone_method_is_not_advanced(gbdt_project):
     model = fit_lgbm_fixed(df[["x1", "x2"]], df["target"], SMALL_LGBM["params"], {"x1": 1}, 20)
     assert MONOTONE_METHOD == "basic"
     assert model.get_params()["monotone_constraints_method"] == MONOTONE_METHOD
+
+
+def test_register_with_alias_and_pyfunc_returns_calibrated_pd(gbdt_project):
+    """ADR-010: la versión registrada devuelve la PD calibrada del bundle; idempotente."""
+    import mlflow
+
+    from credit_risk.models.registry import register_run
+    from credit_risk.models.train import load_run, load_training_frame
+
+    cfg, model_path = gbdt_project
+    train(cfg, model_path)
+    v1 = register_run(cfg, "lgbm_strict", "champion", {"compliance": "approved"}, "test")
+    assert register_run(cfg, "lgbm_strict", "champion") == v1  # mismo run: no duplica
+
+    mlflow.set_tracking_uri(cfg.tracking.mlflow_uri)
+    name = cfg.tracking.registered_model
+    mv = mlflow.MlflowClient().get_model_version_by_alias(name, "champion")
+    assert mv.tags["role"] == "champion" and mv.tags["compliance"] == "approved"
+    loaded = mlflow.pyfunc.load_model(f"models:/{name}@champion")
+    bundle, preds = load_run(cfg, "lgbm_strict")
+    oot = preds[preds["sample"] == "oot"].head(200)
+    x = load_training_frame(cfg, bundle["features"]).set_index("case_id").loc[oot["case_id"]]
+    np.testing.assert_allclose(loaded.predict(x[bundle["features"]]), oot["pd"], rtol=1e-6)
+
+
+def test_promotion_rule_governance_before_metrics():
+    from credit_risk.models.registry import Candidate, promotion_check
+
+    champ = Candidate("champ", oot_stability=0.666, oof_stability=0.614, oot_ece=0.003)
+    good = Candidate(
+        "good", oot_stability=0.675, oof_stability=0.615, oot_ece=0.003, weeks_in_shadow=6
+    )
+    assert promotion_check(champ, good) == (True, [])
+    # gana en métrica pero tiene sospechosas de fuga: bloqueado (el challenger de ADR-008)
+    leaky = Candidate("leaky", 0.673, 0.622, 0.003, leakage_suspects=21, weeks_in_shadow=6)
+    ok, why = promotion_check(champ, leaky)
+    assert not ok and any("fuga" in r for r in why)
+    # sin edad: pendiente de cumplimiento y peor en estabilidad
+    no_age = Candidate("no_age", 0.645, 0.598, 0.003, compliance="pending", weeks_in_shadow=6)
+    ok, why = promotion_check(champ, no_age)
+    assert not ok and any("cumplimiento" in r for r in why) and any("ganancia" in r for r in why)
+    # ganancia dentro del ruido o sin sombra suficiente: no
+    assert not promotion_check(champ, Candidate("tiny", 0.668, 0.615, 0.003, weeks_in_shadow=6))[0]
+    assert not promotion_check(champ, Candidate("new", 0.690, 0.630, 0.003, weeks_in_shadow=1))[0]
+    sexy = Candidate("s", 0.690, 0.630, 0.003, protected_features=["sex_738L"], weeks_in_shadow=6)
+    assert not promotion_check(champ, sexy)[0]
+
+
+def test_portable_model_reproduces_bundle_pd(gbdt_project, tmp_path):
+    """Kaggle: booster en texto + Platt en JSON dan la misma PD que el bundle."""
+    from credit_risk.models.portable import PortableModel, export_portable
+    from credit_risk.models.train import load_run, load_training_frame
+
+    cfg, model_path = gbdt_project
+    train(cfg, model_path)
+    out = export_portable(cfg, "lgbm_strict", tmp_path / "portable")
+    model = PortableModel.load(out)
+    bundle, preds = load_run(cfg, "lgbm_strict")
+    oot = preds[preds["sample"] == "oot"].head(500)
+    raw = pd.read_parquet(features_path(cfg, "train")).set_index("case_id").loc[oot["case_id"]]
+    # el dataset crudo trae la booleana como object: el modelo portable la convierte igual
+    assert raw["flag_b"].dtype == object
+    np.testing.assert_allclose(model.predict_pd(raw), oot["pd"], rtol=1e-6)
+    x = load_training_frame(cfg, bundle["features"]).set_index("case_id").loc[oot["case_id"]]
+    np.testing.assert_allclose(model.predict_raw(x), oot["score"], rtol=1e-6)
+    assert model.meta["features"] == bundle["features"]

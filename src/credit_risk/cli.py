@@ -79,27 +79,33 @@ def cmd_schema(args: argparse.Namespace) -> None:
 
 
 def cmd_features(args: argparse.Namespace) -> None:
+    from credit_risk.config import load_config
+
+    cfg = load_config(args.config)
+    if args.leakage_mode:
+        cfg.leakage.mode = args.leakage_mode
+    build_features(cfg, args.split or ["train", "test"], args.batches)
+
+
+def build_features(cfg, splits=("train", "test"), batches: int | None = None) -> None:
+    """Dataset de features por lotes de case_id para cada split (también lo usa Kaggle)."""
     import shutil
     import time
 
     import polars as pl
 
-    from credit_risk.config import load_config
     from credit_risk.data.aggregate import build_case_table
     from credit_risk.data.leakage import apply_policies, validate_policy
     from credit_risk.data.load import load_sentinel_flags, scan_base, scan_table
     from credit_risk.data.records import physical_name, split_schema
     from credit_risk.models.train import features_path
 
-    cfg = load_config(args.config)
-    if args.leakage_mode:
-        cfg.leakage.mode = args.leakage_mode
     d, f = cfg.data, cfg.features
     schema = _schema(cfg)
     validate_policy(cfg.leakage, split_schema(schema, d.record_splits))
     flags = load_sentinel_flags(cfg.paths.schema_path)
-    n_batches = args.batches or f.case_batches
-    for split in ("train", "test"):
+    n_batches = batches or f.case_batches
+    for split in splits:
         base_all = scan_base(cfg.paths.raw, split, schema["base"])
         static_all = _scan_split(cfg, split, schema, d.static_tables)
         depth_all = _scan_split(cfg, split, schema, d.depth_tables)
@@ -361,13 +367,37 @@ def cmd_ablate(args: argparse.Namespace) -> None:
 
 
 def cmd_evaluate(args: argparse.Namespace) -> None:
-    raise NotImplementedError("Semana 4: evaluación OOT completa + fairness + informe")
+    """Informe semanal completo (drift + Gini + O/E global, por sexo y edad + recalibración)."""
+    from credit_risk.config import load_config
+    from credit_risk.monitoring.pipeline import run_evaluate
+
+    for path in run_evaluate(load_config(args.config), args.run):
+        print(f"-> {path}")
 
 
 def cmd_drift(args: argparse.Namespace) -> None:
-    raise NotImplementedError(
-        "Semana 5: generar reports/drift_report.csv con monitoring.drift_report"
-    )
+    """Solo drift (PSI del score y CSI top-N): no necesita el impago observado."""
+    from credit_risk.config import load_config
+    from credit_risk.monitoring.pipeline import run_drift
+
+    for path in run_drift(load_config(args.config), args.run):
+        print(f"-> {path}")
+
+
+def cmd_register(args: argparse.Namespace) -> None:
+    """Registra en MLflow los modelos de ``configs/registry.yaml`` con su alias (ADR-010)."""
+    import yaml
+
+    from credit_risk.config import load_config
+    from credit_risk.models.registry import register_run
+
+    cfg = load_config(args.config)
+    entries = yaml.safe_load(Path(args.registry).read_text(encoding="utf-8"))["models"]
+    for e in entries:
+        if args.only and e["run"] not in args.only:
+            continue
+        v = register_run(cfg, e["run"], e["alias"], e.get("tags"), e.get("description"))
+        print(f"{cfg.tracking.registered_model} v{v} @{e['alias']} <- {e['run']}")
 
 
 def main() -> None:
@@ -384,11 +414,17 @@ def main() -> None:
         "ablate": cmd_ablate,
         "evaluate": cmd_evaluate,
         "drift": cmd_drift,
+        "register": cmd_register,
     }.items():
         p = sub.add_parser(name)
         p.add_argument("--config", default="configs/base.yaml")
         if name in ("train", "tune", "ablate"):
             p.add_argument("--model", default="configs/model_lgbm.yaml")
+        if name == "register":
+            p.add_argument("--registry", default="configs/registry.yaml")
+            p.add_argument("--only", action="append", help="solo estos runs (repetible)")
+        if name in ("evaluate", "drift"):
+            p.add_argument("--run", default="lgbm_champion_strict", help="run en models/")
         if name == "train":
             p.add_argument("--exclude", action="append", help="patrón fnmatch (repetible)")
             p.add_argument("--train-from-week", type=int, help="sobrescribe el del artefacto")
@@ -409,6 +445,9 @@ def main() -> None:
             )
         if name == "features":
             p.add_argument("--batches", type=int, help="lotes de case_id (features.case_batches)")
+            p.add_argument(
+                "--split", action="append", choices=["train", "test"], help="por defecto, ambos"
+            )
         if name == "stability":
             p.add_argument("--batch-size", type=int, default=60, help="variables por lote")
         if name in ("features", "stability", "select-features", "train", "tune", "ablate"):

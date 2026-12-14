@@ -44,6 +44,42 @@ class Calibrator:
         return self._model.predict_proba(_logit(raw).reshape(-1, 1))[:, 1]
 
 
+def rolling_recalibration(
+    raw: np.ndarray,
+    y: np.ndarray,
+    weeks: np.ndarray,
+    target_weeks,
+    window: int = 8,
+    label_lag: int = 0,
+    method: str = "sigmoid",
+) -> tuple[np.ndarray, list[dict]]:
+    """Challenger de recalibración: para cada semana ``w`` de ``target_weeks``, un calibrador
+    ajustado con las ``window`` semanas etiquetadas más recientes, ``[w − lag − window,
+    w − lag − 1]``.
+
+    - **Sin fuga:** nunca usa la etiqueta de la propia semana ni de las ``label_lag``
+      anteriores.
+    - ``label_lag`` modela el retraso con que se conoce el impago; con 0 es la cota optimista.
+    - El modelo (y el orden de los scores) no cambia: solo el mapeo score → PD.
+
+    Devuelve las PD de las filas de ``target_weeks`` (NaN en el resto) y los parámetros de
+    cada ajuste.
+    """
+    raw, y, weeks = np.asarray(raw, float), np.asarray(y), np.asarray(weeks)
+    out = np.full(len(raw), np.nan)
+    fits = []
+    for w in target_weeks:
+        lo, hi = w - label_lag - window, w - label_lag - 1
+        train = (weeks >= lo) & (weeks <= hi)
+        if train.sum() == 0 or y[train].sum() == 0:
+            raise ValueError(f"Semana {w}: sin datos etiquetados en {lo}–{hi}")
+        cal = Calibrator(method).fit(raw[train], y[train])
+        cur = weeks == w
+        out[cur] = cal.transform(raw[cur])
+        fits.append({"week": int(w), "fit_weeks": f"{lo}-{hi}", **cal.params()})
+    return out, fits
+
+
 def _logit(p: np.ndarray) -> np.ndarray:
     p = np.clip(p, 1e-6, 1 - 1e-6)
     return np.log(p / (1 - p))

@@ -1,6 +1,7 @@
-.PHONY: install data eda features stability select train tune ablate evaluate drift serve test lint format clean
+.PHONY: install data eda features stability select train tune ablate evaluate drift register kaggle serve test lint format clean
 
 MODEL ?= lgbm
+RUN ?= lgbm_champion_strict
 CONFIG ?= configs/base.yaml
 
 install:
@@ -42,11 +43,21 @@ tune:
 ablate:
 	credit-risk ablate --config $(CONFIG) --model configs/model_lgbm_tuned.yaml
 
+# Informe semanal (ADR-010) → reports/monitoring/: drift (sin etiqueta) y evaluate (con
+# impago observado: Gini, O/E global, por sexo y edad, recalibración en ventana móvil)
 evaluate:
-	credit-risk evaluate --config $(CONFIG)
+	credit-risk evaluate --config $(CONFIG) --run $(RUN)
 
 drift:
-	credit-risk drift --config $(CONFIG)
+	credit-risk drift --config $(CONFIG) --run $(RUN)
+
+# Registro MLflow con alias (configs/registry.yaml): champion y challengers
+register:
+	credit-risk register --config $(CONFIG)
+
+# Envío tardío a Kaggle: dataset privado + notebook en kaggle/build/ (no sube nada)
+kaggle:
+	python scripts/build_kaggle_bundle.py
 
 serve:
 	uvicorn credit_risk.serving.api:app --reload --port 8000

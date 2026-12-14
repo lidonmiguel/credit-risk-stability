@@ -1,0 +1,23 @@
+# Registro de modelos (ADR-010): papel de cada run en `credit-risk-pd`. `credit-risk register`
+# registra todos (idempotente). Los alias se mueven solo con la regla de promoción de ADR-010.
+models:
+  - run: lgbm_champion_strict
+    alias: champion
+    description: >-
+      LightGBM strict, 209 variables, 114 restricciones de monotonía (basic, verificadas),
+      calibración Platt 69-76. Sin sospechosas de desfase ni *_4187* (ADR-008).
+    tags: {compliance: approved_pending_age_review, recalibration: fixed_69_76}
+  - run: lgbm_champion_no_age_strict
+    alias: challenger_no_age
+    description: Champion sin la edad (ADR-009). Sustituto si cumplimiento no valida la edad.
+    tags: {compliance: pending}
+  - run: lgbm_tuned_strict
+    alias: challenger_lag_suspects
+    description: >-
+      Mismos hiperparámetros con las 236 variables, incluidas las 21 sospechosas de desfase
+      de extracción. Riesgo de modelo material: no promovible (ADR-008).
+    tags: {compliance: blocked_leakage_risk}
+  - run: scorecard_strict
+    alias: challenger_scorecard
+    description: Scorecard WoE + logística (25 variables). Referencia interpretable.
+    tags: {compliance: approved}

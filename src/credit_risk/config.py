@@ -191,9 +191,22 @@ class LeakageCfg(BaseModel):
 
 
 class MonitoringCfg(BaseModel):
+    """Informe semanal (ADR-010). Referencia = ventana de calibración (split.calibration_weeks)."""
+
     psi_bins: int = 10
     psi_warning: float = 0.10
     psi_alert: float = 0.25
+    top_features: int = 20  # CSI de las N variables con más |SHAP| medio
+    gini_drop_warning: float = 0.05  # caída del Gini semanal frente a la referencia
+    gini_drop_alert: float = 0.10
+    oe_warning: float = 0.10  # |O/E − 1|, además de |z| ≥ z_warning
+    oe_alert: float = 0.20
+    z_warning: float = 2.0
+    z_alert: float = 3.0
+    min_expected: float = 10.0  # impagos esperados mínimos para evaluar el O/E de un grupo
+    recalibration_window: int = 8  # challenger: Platt con las últimas N semanas etiquetadas
+    label_lag_weeks: list[int] = Field(default_factory=lambda: [0, 4])  # 0 = ideal; 4 = realista
+    out_dir: Path = Path("reports/monitoring")
 
 
 class TrackingCfg(BaseModel):
