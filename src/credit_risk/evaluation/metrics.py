@@ -95,3 +95,44 @@ def wilson_interval(
         center = (p + z**2 / (2 * n)) / denom
         half = z * np.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / denom
     return center - half, center + half
+
+
+# --------------------------------------------------------------------------- calibración
+def hosmer_lemeshow(y_true: np.ndarray, y_prob: np.ndarray, groups: int = 10) -> dict:
+    """Test de Hosmer–Lemeshow con ``groups`` cuantiles de PD (gl = groups − 2).
+
+    Con muestras grandes rechaza desviaciones pequeñas: se reporta junto al O/E por banda,
+    que dice *cuánto* se desvía, no solo *si* se desvía.
+    """
+    from scipy.stats import chi2
+
+    df = pd.DataFrame({"y": np.asarray(y_true, float), "p": np.asarray(y_prob, float)})
+    df["g"] = pd.qcut(df["p"].rank(method="first"), groups, labels=False)
+    agg = df.groupby("g").agg(n=("y", "size"), o=("y", "sum"), e=("p", "sum"))
+    pbar = agg["e"] / agg["n"]
+    stat = float((((agg["o"] - agg["e"]) ** 2) / (agg["n"] * pbar * (1 - pbar))).sum())
+    dof = groups - 2
+    return {"statistic": stat, "dof": dof, "p_value": float(chi2.sf(stat, dof))}
+
+
+def band_calibration(y_true: np.ndarray, y_prob: np.ndarray, band: np.ndarray) -> pd.DataFrame:
+    """Por banda de rating: n, impagos observados y esperados, O/E, z y p-valor bilateral.
+
+    z = (O − E) / sqrt(Σ p(1 − p)): binomial con PD heterogénea (aprox. normal), el mismo test
+    que el O/E de la monitorización semanal.
+    """
+    from scipy.stats import norm
+
+    df = pd.DataFrame(
+        {"band": np.asarray(band), "y": np.asarray(y_true, float), "p": np.asarray(y_prob, float)}
+    )
+    df["v"] = df["p"] * (1 - df["p"])
+    out = df.groupby("band", observed=True).agg(
+        n=("y", "size"), observed=("y", "sum"), expected=("p", "sum"), var=("v", "sum")
+    )
+    out["default_rate"] = out["observed"] / out["n"]
+    out["mean_pd"] = out["expected"] / out["n"]
+    out["oe"] = out["observed"] / out["expected"]
+    out["z"] = (out["observed"] - out["expected"]) / np.sqrt(out["var"])
+    out["p_value"] = 2 * norm.sf(out["z"].abs())
+    return out.drop(columns="var").reset_index()

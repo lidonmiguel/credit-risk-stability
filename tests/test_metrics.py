@@ -55,3 +55,20 @@ def test_ece_zero_when_perfectly_calibrated():
     y = rng.binomial(1, p)
     assert expected_calibration_error(y, p) < 0.005
     assert expected_calibration_error(y, np.clip(p * 2, 0, 1)) > 0.05
+
+
+def test_calibration_tests_accept_calibrated_and_reject_shifted_pd():
+    """HL y O/E por banda: PD bien calibrada no rechaza; PD × 0,8 sí, en todas las bandas."""
+    from credit_risk.evaluation.metrics import band_calibration, hosmer_lemeshow
+
+    rng = np.random.default_rng(1)
+    p = rng.beta(1.2, 30, 200_000)
+    y = rng.binomial(1, p)
+    assert hosmer_lemeshow(y, p)["p_value"] > 0.01
+    band = pd.qcut(p, 5, labels=False)
+    ok = band_calibration(y, p, band)
+    assert ok["oe"].between(0.9, 1.1).all() and (ok["p_value"] > 0.001).all()
+    low = band_calibration(y, p * 0.8, band)
+    assert hosmer_lemeshow(y, p * 0.8)["p_value"] < 1e-6
+    assert (low["oe"] > 1.15).all() and (low["z"] > 0).all()
+    assert ok["n"].sum() == len(y) and ok["observed"].sum() == y.sum()
