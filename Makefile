@@ -12,7 +12,7 @@ data:
 	credit-risk download
 
 # EDA reproducible: ejecuta los notebooks desde cero y deja la versión con salidas en
-# reports/notebooks/ (HTML, ignorado por git; en git los notebooks van sin salidas)
+# reports/notebooks/ (HTML, ignorado por git; en git los notebooks van con salidas)
 EDA_NOTEBOOKS ?= notebooks/01_eda.ipynb notebooks/02_temporal_drift.ipynb
 eda:
 	python -m nbconvert --to html --execute --ExecutePreprocessor.timeout=3600 \

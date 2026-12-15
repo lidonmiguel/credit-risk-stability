@@ -5,7 +5,16 @@
 > de Kaggle. El objetivo no es solo maximizar el Gini, sino entregar un modelo **estable en el
 > tiempo, calibrado, explicable y monitorizable**, como exigiría un banco en producción.
 
-![CI](https://img.shields.io/badge/CI-GitHub_Actions-blue) ![Python](https://img.shields.io/badge/python-3.11%2B-blue) ![MLflow](https://img.shields.io/badge/tracking-MLflow-0194E2) ![Docker](https://img.shields.io/badge/API-FastAPI_%2B_Docker-009688)
+[![CI](https://github.com/lidonmiguel/credit-risk-stability/actions/workflows/ci.yml/badge.svg)](https://github.com/lidonmiguel/credit-risk-stability/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/python-3.11%2B-blue) ![MLflow](https://img.shields.io/badge/tracking-MLflow-0194E2) ![Docker](https://img.shields.io/badge/API-FastAPI_%2B_Docker-009688) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**TL;DR (English).** A bank-grade probability-of-default model for thin-file consumer lending,
+built on Home Credit's Kaggle data, where the target is a Gini that stays stable week after week
+through the COVID shock. On 15 out-of-time weeks the monotone LightGBM champion reaches a mean
+weekly Gini of **0.683** (stability metric **0.666**) vs. **0.584** for a WoE scorecard, and
+approves 78.6 % of applicants at a **0.73 %** default rate. What sets it apart is governance over
+leaderboard: strict anti-leakage on event dates, a +0.007 challenger rejected for leakage risk,
+verified monotonicity, reason codes, fairness review, MLflow registry, a FastAPI/Docker service
+and an independent validation report. The rest of this README is in Spanish.
 
 ---
 
@@ -273,6 +282,13 @@ Modo `strict`, protocolo de ADR-007:
 >   (`02_temporal_drift` §c).
 >
 > La comparación justa entre modelos es en el mismo OOT, no frente a su OOF.
+
+![Solicitudes y tasa de impago por semana](reports/figures/weekly_default.png)
+
+*El efecto COVID: las solicitudes caen a 825 en abril de 2020 y la tasa de impago pasa de
+picos del 5 % a estabilizarse en torno al 2,2 %, de modo que el OOT (sombreado) vive en un
+régimen distinto del de la mayor parte del desarrollo.*
+
 >
 > **El OOT no ejercita la penalización por pendiente.** La métrica oficial resta 88 · min(0,
 > pendiente), pero en el OOT las pendientes de todos los modelos son positivas (de +0,002 a
@@ -326,6 +342,12 @@ Modo `strict`, protocolo de ADR-007:
   LightGBM con NaN en el entrenamiento (PR #7565; `scripts/repro_lgbm_monotone.py`).
 - **Reason codes:** top 4 de contribuciones SHAP positivas, con las descripciones de
   `feature_definitions.csv`. El 100 % de las denegaciones tiene 4 motivos.
+
+  ![Top-20 variables del champion por media de |SHAP|](reports/figures/shap_top20_champion.png)
+
+  *Importancia global del champion: la anualidad y el historial de buró (número de contratos,
+  meses desde el último impago) dominan; la edad es la 4.ª variable, lo que motiva la revisión
+  de equidad.*
 - **Equidad al corte de negocio:**
   - **Edad:** AIR 0,73 en < 25, justificado por el riesgo (impago del 6,1 %, O/E 1,47).
   - **Sexo:** no es variable. Misma aprobación (AIR 0,996), pero el O/E es 0,72 en mujeres y
@@ -333,6 +355,11 @@ Modo `strict`, protocolo de ADR-007:
   - **Tipo de ingresos:** sin alertas.
 - **Quitar la edad** cuesta 0,021 de estabilidad OOT y empeora la calibración de los jóvenes.
   Se mantiene, y el modelo sin edad queda como challenger pendiente de cumplimiento normativo.
+
+  ![Tasa de aprobación por edad, champion frente a modelo sin edad](reports/figures/fairness_age_ablation.png)
+
+  *Sin la edad, la aprobación de los menores de 25 sube del 64 % al 72 % (AIR 0,73 → 0,84),
+  a cambio de 0,021 de estabilidad y peor calibración en ese grupo.*
 - **Reason codes de la carta:** son los mismos que los del registro interno, con redacción
   neutra; no se ocultan motivos.
 - **Política 80 % aprobar / 10 % revisar:**
@@ -449,6 +476,6 @@ Por prioridad (las condiciones de la validación, primero):
 
 ## 11. Licencia y datos
 
-Código bajo licencia MIT. Los datos pertenecen a Home Credit y se rigen por las
+Código bajo licencia [MIT](LICENSE). Los datos pertenecen a Home Credit y se rigen por las
 [reglas de la competición](https://www.kaggle.com/competitions/home-credit-credit-risk-model-stability/rules);
 no se redistribuyen en este repositorio.
